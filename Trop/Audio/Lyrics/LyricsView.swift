@@ -643,20 +643,27 @@ private struct LyricsLineView: View {
     var romanizedText: String?
     let onTap: () -> Void
 
+    @State private var anchorTime: TimeInterval = NowPlaying.shared.currentTime
+    @State private var anchorDate: Date = Date()
+
+    private func interpolatedTime(at date: Date) -> TimeInterval {
+        let elapsed = NowPlaying.shared.isPlaying ? max(0, date.timeIntervalSince(anchorDate)) : 0
+        return anchorTime + elapsed + SettingsStore.shared.lyricsOffsetSeconds
+    }
+
     var body: some View {
         let textToDisplay = text.isEmpty ? "\u{266A}" : text
 
         Button(action: onTap) {
             VStack(alignment: alignment.textAlignment.horizontal, spacing: 5) {
                 if isActive, !words.isEmpty {
-                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
-                        let current = NowPlaying.shared.currentTime + SettingsStore.shared.lyricsOffsetSeconds
-                        wordSyncedText(words: words, at: current)
+                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+                        wordSyncedText(words: words, at: interpolatedTime(at: context.date))
                     }
                 } else if isActive, let startTime {
                     let duration = max(1.2, min(8.0, (endTime ?? (startTime + 4.0)) - startTime))
-                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
-                        let current = NowPlaying.shared.currentTime + SettingsStore.shared.lyricsOffsetSeconds
+                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+                        let current = interpolatedTime(at: context.date)
                         let progress = max(0, min(1, (current - startTime) / duration))
                         progressiveText(textToDisplay, progress: progress)
                     }
@@ -684,6 +691,22 @@ private struct LyricsLineView: View {
         .scaleEffect(lineScale, anchor: alignment.textAlignment == .leading ? .leading : alignment.textAlignment == .trailing ? .trailing : .center)
         .animation(.spring(response: 0.42, dampingFraction: 0.84), value: isActive)
         .animation(.easeInOut(duration: 0.25), value: lineBlur)
+        .onAppear {
+            anchorTime = NowPlaying.shared.currentTime
+            anchorDate = Date()
+        }
+        .onChange(of: NowPlaying.shared.currentTime) { _, newValue in
+            let projected = anchorTime + (NowPlaying.shared.isPlaying ? max(0, Date().timeIntervalSince(anchorDate)) : 0)
+            // Only snap backwards on a real seek (> 0.35s) so coarse mpv ticks never make text jump backwards
+            if newValue >= projected - 0.05 || abs(newValue - projected) > 0.35 {
+                anchorTime = newValue
+                anchorDate = Date()
+            }
+        }
+        .onChange(of: NowPlaying.shared.isPlaying) { _, _ in
+            anchorTime = NowPlaying.shared.currentTime
+            anchorDate = Date()
+        }
     }
 
     private func wordSyncedText(words: [LyricWord], at current: TimeInterval) -> some View {
