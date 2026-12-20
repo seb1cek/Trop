@@ -547,6 +547,11 @@ final class SettingsStore {
         didSet { Self.defaults.set(canvasOverCellular, forKey: Keys.canvasOverCellular) }
     }
 
+    /// Replaces 16:9 YouTube video thumbnails with square 1000x1000 covers via iTunes Search API.
+    var hdSquareArtworkFallback: Bool {
+        didSet { Self.defaults.set(hdSquareArtworkFallback, forKey: Keys.hdSquareArtworkFallback) }
+    }
+
     // MARK: - Keys
 
     private enum Keys {
@@ -611,6 +616,7 @@ final class SettingsStore {
         static let syncSongs = "settings.syncSongs"
         static let canvasEnabled = "settings.canvasEnabled"
         static let canvasOverCellular = "settings.canvasOverCellular"
+        static let hdSquareArtworkFallback = "settings.hdSquareArtworkFallback"
     }
 
     private static let defaults: UserDefaults = .standard
@@ -696,6 +702,7 @@ final class SettingsStore {
         syncSongs = Self.load(Keys.syncSongs, default: true)
         canvasEnabled = Self.load(Keys.canvasEnabled, default: false)
         canvasOverCellular = Self.load(Keys.canvasOverCellular, default: false)
+        hdSquareArtworkFallback = Self.load(Keys.hdSquareArtworkFallback, default: true)
         refreshPalette()
     }
 }
