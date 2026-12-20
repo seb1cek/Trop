@@ -68,8 +68,11 @@ struct AppearanceSettingsView: View {
 
             Section {
                 SettingsPickerRow("Player Background", icon: "photo", selection: $settings.playerBackgroundStyle)
+                SettingsToggleRow("HD Square Covers", icon: "square.stack.3d.up", isOn: $settings.hdSquareArtworkFallback)
             } header: {
                 Text("Player")
+            } footer: {
+                Text("Replaces 16:9 video thumbnails with square album covers when available.")
             }
 
             Section {
