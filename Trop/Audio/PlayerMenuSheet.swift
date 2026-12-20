@@ -99,7 +99,7 @@ struct PlayerMenuSheet: View {
                                 Label("Normalize Volume", systemImage: settings.audioNormalization ? "checkmark" : "speaker.wave.2")
                             }
                         } label: {
-                            let activePreset = EqualizerPresets.all.first(where: { .id == settings.equalizerPresetID })?.name ?? "Custom"
+                            let activePreset = EqualizerPresets.all.first(where: { $0.id == settings.equalizerPresetID })?.name ?? "Custom"
                             HStack(spacing: 6) {
                                 Image(systemName: "slider.vertical.3")
                                     .font(.caption.weight(.semibold))
