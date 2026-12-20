@@ -51,15 +51,15 @@ enum LyricsProviderRegistry {
     ]
 
     // YouTube Music first: it matches by song id, and a plain-only answer still lets the others supply timing
-    static let wordSyncedIDs: Set<String> = ["betterlyrics", "unison", "lrc.red"]
+    static let wordSyncedIDs: Set<String> = ["betterlyrics", "paxsenix", "unison", "lrc.red"]
 
     static let defaultOrder: [String] = [
         "betterlyrics",
+        "paxsenix",
         "unison",
         "lrc.red",
         "youtubemusic",
         "lrclib",
-        "paxsenix",
         "simpmusic",
         "musixmatch",
         "netease",
