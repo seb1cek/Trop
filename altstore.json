@@ -26,7 +26,7 @@
                      "versions":  [
                                       {
                                           "version":  "0.0.7",
-                                          "buildVersion":  "1003",
+                                          "buildVersion":  "3",
                                           "date":  "2026-12-20T19:38:10Z",
                                           "localizedDescription":  "Nightly build #3 (with Discord Social SDK)",
                                           "downloadURL":  "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
