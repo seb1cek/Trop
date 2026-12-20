@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var selectedTab = SettingsStore.shared.defaultTab
     @State private var previousTab = SettingsStore.shared.defaultTab
     @State private var isExpanded = false
+    @State private var showSongRecognizer = false
     @State private var scrollState = MiniPlayerScrollState()
     private let selectionChrome = SelectionChromeState.shared
 
@@ -71,6 +72,12 @@ struct ContentView: View {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
                 isExpanded = true
             }
+        }
+        .onReceive(AppRouter.shared.$songRecognizerToken.dropFirst()) { _ in
+            showSongRecognizer = true
+        }
+        .sheet(isPresented: $showSongRecognizer) {
+            SongRecognizerSheet()
         }
         .simultaneousGesture(backSwipeGesture)
     }
