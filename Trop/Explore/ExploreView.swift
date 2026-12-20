@@ -144,19 +144,19 @@ struct ExploreSectionsList: View {
     private func songGrid(_ section: ExploreSection) -> some View {
         HorizontalSection(title: section.title) {
             LazyHGrid(
-                rows: [
-                    GridItem(.flexible(), spacing: 0),
-                    GridItem(.flexible(), spacing: 0),
-                    GridItem(.flexible(), spacing: 0),
-                    GridItem(.flexible(), spacing: 0)
-                ],
-                spacing: 12
+                rows: Array(repeating: GridItem(.fixed(68), spacing: 8), count: 4),
+                spacing: 10
             ) {
                 ForEach(section.items, id: \.id) { item in
+                    let playing: Bool = {
+                        if case .song(let s) = item { return NowPlaying.shared.videoId == s.videoId }
+                        return false
+                    }()
                     YouTubeListItemView(item: item, onTap: {
                         openItem(item)
                     }, onNavigate: { pendingRoute.wrappedValue = $0 })
-                    .frame(width: 320, alignment: .leading)
+                    .frame(width: 300, alignment: .leading)
+                    .songBubbleCard(isPlaying: playing)
                 }
             }
         }
