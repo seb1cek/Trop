@@ -74,6 +74,14 @@ struct SongRowView: View {
                     .lineLimit(1)
 
                 HStack(spacing: 4) {
+                    if song.videoId.hasPrefix("local_") {
+                        Text("LOCAL")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.teal)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.teal.opacity(0.18), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    }
                     if song.isExplicit {
                         ExplicitBadgeView()
                     }
