@@ -713,11 +713,11 @@ extension PlayerController {
 
         #if targetEnvironment(simulator)
         mpv_set_option_string(mpv, "hwdec", "no")
-        mpv_set_option_string(mpv, "audio-exclusive", "no")
         #else
         mpv_set_option_string(mpv, "hwdec", "videotoolbox")
-        mpv_set_option_string(mpv, "audio-exclusive", "yes")
         #endif
+        // Never use exclusive audio on iOS: route changes (AirPlay/BT) and Automix dual-mpv need shared CoreAudio
+        mpv_set_option_string(mpv, "audio-exclusive", "no")
 
         mpv_set_option_string(mpv, "keep-open", "no")
         mpv_set_option_string(mpv, "cache", "yes")
@@ -1697,15 +1697,15 @@ extension PlayerController {
         if reason == .oldDeviceUnavailable, playState.value == .playing {
             Task { @MainActor in
                 togglePlayPause()
-                try? await Task.sleep(for: .milliseconds(150))
+                try? await Task.sleep(for: .milliseconds(250))
                 assertAudioSession()
                 _ = withMpv { mpv in
                     ["ao-reload"].withUnsafeCArg { mpv_command(mpv, $0) }
                 }
             }
-        } else if reason == .oldDeviceUnavailable || reason == .newDeviceAvailable || reason == .override {
+        } else if reason == .oldDeviceUnavailable || reason == .newDeviceAvailable || reason == .override || reason == .categoryChange || reason == .routeConfigurationChange {
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(150))
+                try? await Task.sleep(for: .milliseconds(250))
                 assertAudioSession()
                 _ = withMpv { mpv in
                     ["ao-reload"].withUnsafeCArg { mpv_command(mpv, $0) }
