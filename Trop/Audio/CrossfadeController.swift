@@ -146,8 +146,8 @@ final class CrossfadeController {
 
     private func plan(duration: TimeInterval) -> Plan? {
         let settings = SettingsStore.shared
-        let automixStyle: AutomixStyle? = settings.automixEnabled ? settings.automixStyle : nil
-        let fade: TimeInterval = if let style = automixStyle {
+        let rawAutomixStyle: AutomixStyle? = settings.automixEnabled ? settings.automixStyle : nil
+        let fade: TimeInterval = if let style = rawAutomixStyle {
             settings.crossfadeSeconds >= 2 ? settings.crossfadeSeconds : style.defaultDuration
         } else {
             settings.crossfadeSeconds
@@ -195,7 +195,7 @@ final class CrossfadeController {
             fade: fade,
             fadeStart: end - fade,
             end: end,
-            automixStyle: automixStyle,
+            automixStyle: rawAutomixStyle?.resolved(for: videoId, nextVideoId: queue[nextIndex].videoId),
             skipSilence: settings.automixEnabled && settings.automixSkipSilence
         )
     }
@@ -227,7 +227,10 @@ final class CrossfadeController {
         case .smooth:
             // Starts open (18 kHz), sweeps down to warm low-pass during fade-out
             parts.append("@automix_out:lavfi=[lowpass=f=18000:p=2]")
-        case .quick, nil:
+        case .echoOut:
+            // Lush DJ echo tail as the outgoing song fades out
+            parts.append("@automix_out:lavfi=[aecho=0.8:0.75:360|720:0.32|0.18]")
+        case .tapeStop, .quick, .smart, nil:
             break
         }
         return parts.joined(separator: ",")
@@ -384,7 +387,9 @@ final class CrossfadeController {
             case .quick:
                 // Tight punchy drop for short DJ cuts
                 sin(pow(outRatio, 1.35) * .pi / 2)
-            case .smooth, nil:
+            case .tapeStop:
+                sin(pow(outRatio, 1.15) * .pi / 2)
+            case .smooth, .echoOut, .smart, nil:
                 sin(outRatio * .pi / 2)
             }
         }
@@ -406,7 +411,17 @@ final class CrossfadeController {
                     tail.sendFilterCommand(label: "automix_out", command: "f", arg: String(format: "%.0f", targetHz))
                     fade.lastOutFilterParam = targetHz
                 }
-            case .quick, nil:
+            case .tapeStop:
+                // Classic turntable brake slowdown in the final 45% of the outgoing tail
+                if outProgress >= 0.55 {
+                    let brakeT = min(1, max(0, (outProgress - 0.55) / 0.45))
+                    let targetSpeed = max(0.35, 1.0 - 0.65 * brakeT)
+                    if fade.lastOutFilterParam.map({ abs($0 - targetSpeed) >= 0.04 }) ?? true {
+                        tail.setTapeSpeed(targetSpeed)
+                        fade.lastOutFilterParam = targetSpeed
+                    }
+                }
+            case .echoOut, .quick, .smart, nil:
                 break
             }
         }
@@ -433,7 +448,9 @@ final class CrossfadeController {
                 }
             case .quick:
                 mainGain = sin(pow(progress, 0.68) * .pi / 2)
-            case .smooth, nil:
+            case .tapeStop:
+                mainGain = sin(pow(progress, 0.72) * .pi / 2)
+            case .smooth, .echoOut, .smart, nil:
                 mainGain = sin(progress * .pi / 2)
             }
             player.applyPlayerVolume()
@@ -537,6 +554,9 @@ private final class CrossfadeTail: @unchecked Sendable {
             self.pendingToken = token
             mpv_set_property_string(mpv, "pause", "yes")
             mpv_set_property_string(mpv, "af", sound.filters)
+            var normalSpeed = 1.0
+            mpv_set_property(mpv, "speed", MPV_FORMAT_DOUBLE, &normalSpeed)
+            mpv_set_property_string(mpv, "audio-pitch-correction", "yes")
             var pitchValue = sound.pitch
             mpv_set_property(mpv, "pitch", MPV_FORMAT_DOUBLE, &pitchValue)
             var vol = volume
@@ -578,6 +598,15 @@ private final class CrossfadeTail: @unchecked Sendable {
         queue.async { [weak self] in
             guard let mpv = self?.handle else { return }
             _ = ["af-command", label, command, arg].withUnsafeCArg { mpv_command(mpv, $0) }
+        }
+    }
+
+    func setTapeSpeed(_ speed: Double) {
+        queue.async { [weak self] in
+            guard let mpv = self?.handle else { return }
+            mpv_set_property_string(mpv, "audio-pitch-correction", "no")
+            var s = max(0.25, min(1.0, speed))
+            mpv_set_property(mpv, "speed", MPV_FORMAT_DOUBLE, &s)
         }
     }
 
