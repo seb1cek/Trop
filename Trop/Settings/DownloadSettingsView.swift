@@ -36,6 +36,41 @@ struct DownloadSettingsView: View {
             }
 
             Section {
+                SettingsToggleRow("Smart Cache on Wi-Fi", icon: "bolt.horizontal.circle.fill", isOn: $settings.smartOfflineCacheEnabled)
+                if settings.smartOfflineCacheEnabled {
+                    Picker("Top Tracks to Keep", selection: $settings.smartOfflineCacheLimit) {
+                        Text("10 tracks").tag(10)
+                        Text("20 tracks").tag(20)
+                        Text("30 tracks").tag(30)
+                        Text("50 tracks").tag(50)
+                    }
+                    Button {
+                        Task { await SmartOfflineCache.shared.syncNow(requireWiFi: true) }
+                    } label: {
+                        HStack {
+                            Label(
+                                SmartOfflineCache.shared.isSyncing ? "Syncing..." : "Sync Now (Wi-Fi)",
+                                systemImage: "arrow.triangle.2.circlepath"
+                            )
+                            Spacer()
+                            if SmartOfflineCache.shared.isSyncing {
+                                ProgressView()
+                            } else {
+                                Text(SmartOfflineCache.shared.lastStatus)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .disabled(SmartOfflineCache.shared.isSyncing)
+                }
+            } header: {
+                Text("Smart Offline Cache")
+            } footer: {
+                Text("Automatically keeps your most played tracks from Recap downloaded when connected to unmetered Wi-Fi.")
+            }
+
+            Section {
                 SettingsToggleRow("Download Videos", icon: "film", isOn: $settings.downloadVideos)
             } header: {
                 Text("Videos")
