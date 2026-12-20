@@ -495,7 +495,7 @@ extension DownloadManager {
     /// Imports user-selected local audio files (MP3, M4A, FLAC, WAV, AAC, OPUS) into Downloads
     /// so they play offline and can be added to regular playlists alongside online songs.
     func importLocalFiles(urls: [URL]) async -> Int {
-        ensureDirectory()
+        try? fileManager.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
         var imported = 0
         for sourceURL in urls {
             let needsStop = sourceURL.startAccessingSecurityScopedResource()
@@ -506,8 +506,10 @@ extension DownloadManager {
             let shortId = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(11))
             let videoId = "local_\(shortId)"
             let fallbackTitle = sourceURL.deletingPathExtension().lastPathComponent
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let safeStem = sanitizeFilename(fallbackTitle.isEmpty ? "Imported Audio" : fallbackTitle)
+                .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+            let rawStem = fallbackTitle.isEmpty ? "Imported Audio" : fallbackTitle
+            let forbidden = CharacterSet(charactersIn: "/:\\?%*|\"<>")
+            let safeStem = rawStem.components(separatedBy: forbidden).joined(separator: "_")
             let destURL = downloadsDir.appendingPathComponent("\(safeStem) [\(videoId)].\(ext)")
             do {
                 if fileManager.fileExists(atPath: destURL.path) {
@@ -517,12 +519,12 @@ extension DownloadManager {
 
                 let asset = AVURLAsset(url: destURL)
                 let durationTime = try? await asset.load(.duration)
-                let durationSec: Int? = {
-                    guard let d = durationTime, d.isNumeric, d.seconds.isFinite, d.seconds > 0 else { return nil }
+                let durationSec: Int = {
+                    guard let d = durationTime, d.isNumeric, d.seconds.isFinite, d.seconds > 0 else { return 0 }
                     return Int(d.seconds.rounded())
                 }()
 
-                var title = fallbackTitle.isEmpty ? "Imported Audio" : fallbackTitle
+                var title = rawStem
                 var artist = "Local File"
                 var thumbnailUrl: String?
 
@@ -531,14 +533,14 @@ extension DownloadManager {
                         guard let key = item.commonKey else { continue }
                         switch key {
                         case .commonKeyTitle:
-                            if let value = try? await item.load(.stringValue),
-                               !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                title = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if let value = try? await item.load(.stringValue) {
+                                let trimmed = value.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+                                if !trimmed.isEmpty { title = trimmed }
                             }
                         case .commonKeyArtist:
-                            if let value = try? await item.load(.stringValue),
-                               !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                artist = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if let value = try? await item.load(.stringValue) {
+                                let trimmed = value.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+                                if !trimmed.isEmpty { artist = trimmed }
                             }
                         case .commonKeyArtwork:
                             if thumbnailUrl == nil,
@@ -546,7 +548,7 @@ extension DownloadManager {
                                let image = UIImage(data: data),
                                let jpeg = image.jpegData(compressionQuality: 0.85) {
                                 let coverURL = downloadsDir.appendingPathComponent("\(videoId).jpg")
-                                if (try? jpeg.write(to: coverURL, options: .atomic)) != nil {
+                                if (try? jpeg.write(to: coverURL, options: Data.WritingOptions.atomic)) != nil {
                                     thumbnailUrl = coverURL.absoluteString
                                 }
                             }
