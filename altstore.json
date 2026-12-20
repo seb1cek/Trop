@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.9",
-          "buildVersion": "20",
-          "date": "2026-12-20T22:10:55Z",
-          "localizedDescription": "Nightly build #20: Nightly build #20",
+          "version": "0.1.12",
+          "buildVersion": "23",
+          "date": "2026-12-20T22:33:51Z",
+          "localizedDescription": "Nightly build #23: Fix LibraryView quickAccessGrid likedSongs route (DetailRoute.autoPlaylist(.likedSongs))",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40702977,
+          "size": 40724219,
           "minOSVersion": "26.0"
         }
       ]
