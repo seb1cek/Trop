@@ -5,6 +5,7 @@
 //  Created by 686udjie on 11/12/2026.
 //
 
+import AVFoundation
 import Foundation
 import GoogleCast
 import Observation
@@ -62,6 +63,8 @@ final class CastController: NSObject {
     /// Song the device is on
     @ObservationIgnored private(set) var remoteVideoId: String?
     @ObservationIgnored private var client: GCKRemoteMediaClient?
+    @ObservationIgnored private var castSession: GCKCastSession?
+    @ObservationIgnored private var volumeObservation: NSKeyValueObservation?
     @ObservationIgnored private var remoteState: GCKMediaPlayerState = .unknown
     /// Where the phone picks up when casting ends
     @ObservationIgnored private var lastPosition: TimeInterval = 0
@@ -189,18 +192,35 @@ final class CastController: NSObject {
         let builder = GCKMediaQueueItemBuilder()
         builder.mediaInformation = media.build()
         builder.autoplay = true
-        builder.preloadTime = 10
+        builder.preloadTime = 20
         return builder.build()
     }
 
     // MARK: - Session
 
+    func setDeviceVolume(_ volume: Double) {
+        let clamped = Float(min(1, max(0, volume)))
+        castSession?.setDeviceVolume(clamped)
+    }
+
     private func attach(_ session: GCKCastSession) {
         client?.remove(self)
         client = session.remoteMediaClient
         client?.add(self)
+        castSession = session
         deviceName = session.device.friendlyName
         isCasting = true
+
+        volumeObservation?.invalidate()
+        let audioSession = AVAudioSession.sharedInstance()
+        try? audioSession.setActive(true)
+        volumeObservation = audioSession.observe(\.outputVolume, options: [.new]) { [weak self] _, change in
+            guard let newValue = change.newValue else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.isCasting else { return }
+                self.setDeviceVolume(Double(newValue))
+            }
+        }
     }
 
     /// Hands playback back to the phone, paused where the device left off
@@ -208,6 +228,9 @@ final class CastController: NSObject {
         guard isCasting else { return }
         let position = lastPosition
         upcomingTask?.cancel()
+        volumeObservation?.invalidate()
+        volumeObservation = nil
+        castSession = nil
         client?.remove(self)
         client = nil
         isCasting = false
