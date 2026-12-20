@@ -333,6 +333,11 @@ final class SettingsStore {
     }
 
     /// Trims leading dead silence on incoming tracks during Automix transitions
+    /// Asks before replacing an active queue of 5+ tracks
+    var queueGuardEnabled: Bool {
+        didSet { Self.defaults.set(queueGuardEnabled, forKey: Keys.queueGuardEnabled) }
+    }
+
     var automixSkipSilence: Bool {
         didSet { Self.defaults.set(automixSkipSilence, forKey: Keys.automixSkipSilence) }
     }
@@ -540,6 +545,7 @@ final class SettingsStore {
         static let automixEnabled = "settings.automixEnabled"
         static let automixStyle = "settings.automixStyle"
         static let automixSkipSilence = "settings.automixSkipSilence"
+        static let queueGuardEnabled = "settings.queueGuardEnabled"
         static let podcastPlaybackSpeed = "settings.podcastPlaybackSpeed"
         static let songPlaybackSpeed = "settings.songPlaybackSpeed"
         static let songPitch = "settings.songPitch"
@@ -623,6 +629,7 @@ final class SettingsStore {
         automixEnabled = Self.load(Keys.automixEnabled, default: true)
         automixStyle = Self.loadEnum(Keys.automixStyle, default: .smart)
         automixSkipSilence = Self.load(Keys.automixSkipSilence, default: true)
+        queueGuardEnabled = Self.load(Keys.queueGuardEnabled, default: true)
         podcastPlaybackSpeed = min(3, max(0.5, Self.load(Keys.podcastPlaybackSpeed, default: 1 as Double)))
         songPlaybackSpeed = min(2, max(0.5, Self.load(Keys.songPlaybackSpeed, default: 1 as Double)))
         songPitch = min(12, max(-12, Self.load(Keys.songPitch, default: 0)))
