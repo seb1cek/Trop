@@ -86,9 +86,37 @@ final class NowPlaying {
     private static let queueIndexKey = "nowPlaying.queueIndex"
     private static let shuffleKey = "nowPlaying.shuffle"
     private static let repeatKey = "nowPlaying.repeat"
+    private static let positionKey = "nowPlaying.position"
+    private static let durationKey = "nowPlaying.duration"
+    private static let lastTrackKey = "nowPlaying.lastTrack"
+
+    /// Saved playback offset restored on launch, consumed when playback starts.
+    @ObservationIgnored var pendingRestoreSeek: TimeInterval?
+    @ObservationIgnored private var lastSavedPositionTime: Date = .distantPast
 
     private init() {
         restoreQueueIfNeeded()
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.persistPlaybackPosition(force: true) }
+        }
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.persistPlaybackPosition(force: true) }
+        }
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.persistPlaybackPosition(force: true) }
+        }
     }
 
     deinit {
@@ -98,22 +126,85 @@ final class NowPlaying {
     // MARK: - Persistent queue
 
     private func restoreQueueIfNeeded() {
-        guard SettingsStore.shared.persistQueue,
-              let data = UserDefaults.standard.data(forKey: Self.queueKey),
-              let songs = try? JSONDecoder().decode([SongItem].self, from: data),
-              !songs.isEmpty else { return }
-        queueSongs = songs
-        // integer(forKey:) returns 0 even when key missing – distinguish via object(forKey:)
-        let storedIndex: Int
-        if UserDefaults.standard.object(forKey: Self.queueIndexKey) != nil {
-            storedIndex = UserDefaults.standard.integer(forKey: Self.queueIndexKey)
-        } else {
-            storedIndex = 0
+        guard SettingsStore.shared.persistQueue else { return }
+        var restoredSong: SongItem?
+        if let data = UserDefaults.standard.data(forKey: Self.queueKey),
+           let songs = try? JSONDecoder().decode([SongItem].self, from: data),
+           !songs.isEmpty {
+            queueSongs = songs
+            let storedIndex: Int
+            if UserDefaults.standard.object(forKey: Self.queueIndexKey) != nil {
+                storedIndex = UserDefaults.standard.integer(forKey: Self.queueIndexKey)
+            } else {
+                storedIndex = 0
+            }
+            queueIndex = min(max(storedIndex, 0), songs.count - 1)
+            isShuffleOn = UserDefaults.standard.bool(forKey: Self.shuffleKey)
+            isRepeatOn = UserDefaults.standard.bool(forKey: Self.repeatKey)
+            queueIndex = max(0, queueIndex)
+            restoredSong = songs[queueIndex]
+        } else if let trackData = UserDefaults.standard.data(forKey: Self.lastTrackKey),
+                  let single = try? JSONDecoder().decode(SongItem.self, from: trackData) {
+            queueSongs = [single]
+            queueIndex = 0
+            restoredSong = single
         }
-        queueIndex = min(max(storedIndex, 0), songs.count - 1)
-        isShuffleOn = UserDefaults.standard.bool(forKey: Self.shuffleKey)
-        isRepeatOn = UserDefaults.standard.bool(forKey: Self.repeatKey)
-        queueIndex = max(0, queueIndex)
+
+        guard let song = restoredSong else { return }
+        let savedPos = UserDefaults.standard.double(forKey: Self.positionKey)
+        let savedDur = UserDefaults.standard.double(forKey: Self.durationKey)
+        let fallbackDur = savedDur > 0 ? savedDur : TimeInterval(song.duration)
+        let clampedPos: TimeInterval
+        if fallbackDur > 2, savedPos > 0 {
+            clampedPos = min(savedPos, fallbackDur - 1)
+        } else {
+            clampedPos = max(0, savedPos)
+        }
+
+        self.isPlaying = false
+        self.title = song.title
+        self.artists = song.artists
+        self.artist = cleanArtistDisplay(song.artists.map(\.name).joined(separator: ", "))
+        self.albumTitle = song.album ?? ""
+        self.videoId = song.videoId
+        self.duration = fallbackDur
+        self.currentTime = clampedPos
+        self.pendingRestoreSeek = clampedPos >= 1 ? clampedPos : nil
+        loadThumbnail(videoId: song.videoId, thumbnailUrl: song.thumbnailUrl)
+    }
+
+    func persistPlaybackPosition(force: Bool = false) {
+        guard SettingsStore.shared.persistQueue, videoId != nil else { return }
+        let now = Date()
+        if !force, now.timeIntervalSince(lastSavedPositionTime) < 4 {
+            return
+        }
+        lastSavedPositionTime = now
+        UserDefaults.standard.set(currentTime, forKey: Self.positionKey)
+        if duration > 0 {
+            UserDefaults.standard.set(duration, forKey: Self.durationKey)
+        }
+    }
+
+    func resumeRestoredTrack() {
+        guard let vid = videoId else { return }
+        let resumeAt = pendingRestoreSeek ?? (currentTime >= 1 ? currentTime : nil)
+        pendingRestoreSeek = nil
+        PlayerController.shared.restoreResumeAt = resumeAt
+        if queueSongs.indices.contains(queueIndex), queueSongs[queueIndex].videoId == vid {
+            playCurrentSong(logContext: "resumeRestoredTrack")
+        } else {
+            self.isPlaying = true
+            startTimer()
+            Task {
+                do {
+                    try await PlaybackManager.shared.resolveAndPlay(videoId: vid)
+                } catch {
+                    Log.nowPlaying.error("resumeRestoredTrack failed: \(error)")
+                    if self.videoId == vid { self.isPlaying = false }
+                }
+            }
+        }
     }
 
     func persistQueueState() {
@@ -131,6 +222,11 @@ final class NowPlaying {
         UserDefaults.standard.set(queueIndex, forKey: Self.queueIndexKey)
         UserDefaults.standard.set(isShuffleOn, forKey: Self.shuffleKey)
         UserDefaults.standard.set(isRepeatOn, forKey: Self.repeatKey)
+        if queueSongs.indices.contains(queueIndex),
+           let trackData = try? JSONEncoder().encode(queueSongs[queueIndex]) {
+            UserDefaults.standard.set(trackData, forKey: Self.lastTrackKey)
+        }
+        persistPlaybackPosition(force: true)
     }
 
     func setQueue(_ songs: [SongItem], startIndex: Int) {
@@ -326,8 +422,12 @@ final class NowPlaying {
         self.artists = artists
         self.artist = cleanArtistDisplay(artist ?? "")
         self.albumTitle = album ?? ""
+        self.pendingRestoreSeek = nil
         self.currentTime = 0
         self.duration = 0
+        if SettingsStore.shared.persistQueue {
+            UserDefaults.standard.set(0.0, forKey: Self.positionKey)
+        }
         self.videoId = videoId
         self.hasVideo = false
         self.videoAvailabilityVideoId = nil
@@ -344,6 +444,10 @@ final class NowPlaying {
 
     /// Convenience pushing a `SongItem`'s metadata into the player state.
     func update(with song: SongItem) {
+        if SettingsStore.shared.persistQueue,
+           let trackData = try? JSONEncoder().encode(song) {
+            UserDefaults.standard.set(trackData, forKey: Self.lastTrackKey)
+        }
         update(
             title: song.title,
             artist: song.artists.map(\.name).joined(separator: ", "),
@@ -623,6 +727,9 @@ final class NowPlaying {
             } else {
                 currentTime = sample.pos
                 duration = sample.dur
+            }
+            if currentTime > 0 {
+                persistPlaybackPosition(force: false)
             }
         }
         SponsorBlockIntegration.shared.tick()
