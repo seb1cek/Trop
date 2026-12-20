@@ -104,7 +104,7 @@ struct SettingsView: View {
         Section {
             HStack(spacing: 14) {
                 CachedAvatarView(
-                    url: accountState.isLoggedIn ? accountState.accountImageUrl : nil,
+                    url: accountState.isLoggedIn ? accountState.accountImageUrl.flatMap(URL.init(string:)) : nil,
                     size: 48
                 )
 
