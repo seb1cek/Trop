@@ -51,13 +51,15 @@ enum LyricsProviderRegistry {
     ]
 
     // YouTube Music first: it matches by song id, and a plain-only answer still lets the others supply timing
+    static let wordSyncedIDs: Set<String> = ["betterlyrics", "unison", "lrc.red"]
+
     static let defaultOrder: [String] = [
+        "betterlyrics",
+        "unison",
+        "lrc.red",
         "youtubemusic",
         "lrclib",
-        "lrc.red",
-        "betterlyrics",
         "paxsenix",
-        "unison",
         "simpmusic",
         "musixmatch",
         "netease",
@@ -133,9 +135,15 @@ actor LyricsManager {
         // chain. Concurrent requests made a slow, weak match win over a
         // better provider because Trop selected only by array position after
         // all responses arrived.
+        var lineSyncedFallback: (lines: [LyricLine], providerName: String)?
         var unsyncedFallback: (lines: [LyricLine], providerName: String)?
         var providerUnreachable = false
         for provider in candidates {
+            // If we already have a line-synced match, only keep checking
+            // providers that can return exact word-by-word TTML timings.
+            if lineSyncedFallback != nil, !LyricsProviderRegistry.wordSyncedIDs.contains(provider.id) {
+                continue
+            }
             do {
                 let lines = try await Self.withTimeout(seconds: 10) {
                     try await provider.fetch(query: query)
@@ -145,9 +153,6 @@ actor LyricsManager {
                     continue
                 }
 
-                // Synced lyrics drive auto-scroll, line highlighting and
-                // tap-to-seek. Keep an unsynced result as a last resort, but
-                // keep looking for a provider that can follow playback.
                 guard lines.contains(where: { $0.startTime != nil }) else {
                     if unsyncedFallback == nil {
                         unsyncedFallback = (lines, provider.name)
@@ -155,7 +160,13 @@ actor LyricsManager {
                     continue
                 }
 
-                return (lines, provider.name)
+                if lines.contains(where: { !$0.words.isEmpty }) {
+                    return (lines, provider.name)
+                }
+
+                if lineSyncedFallback == nil {
+                    lineSyncedFallback = (lines, provider.name)
+                }
             } catch {
                 if !(error is CancellationError) {
                     logFetchFailure(provider: provider, query: query, received: error.localizedDescription)
@@ -165,6 +176,9 @@ actor LyricsManager {
             }
         }
 
+        if let lineSyncedFallback {
+            return (lineSyncedFallback.lines, lineSyncedFallback.providerName)
+        }
         if let unsyncedFallback {
             return (unsyncedFallback.lines, unsyncedFallback.providerName)
         }
