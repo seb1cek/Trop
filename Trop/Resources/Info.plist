@@ -58,6 +58,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Trop uses the microphone to recognize songs playing around you.</string>
 	<key>UISupportsDocumentBrowser</key>
 	<true/>
 </dict>
