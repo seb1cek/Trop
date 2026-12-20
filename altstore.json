@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.5",
-          "buildVersion": "16",
-          "date": "2026-12-20T21:39:02Z",
-          "localizedDescription": "Nightly build #16: Interpolate lyrics playback clock at 60 FPS for smooth non-jumping sweep",
+          "version": "0.1.8",
+          "buildVersion": "19",
+          "date": "2026-12-20T22:01:50Z",
+          "localizedDescription": "Nightly build #19: Fix compile errors in DownloadManager.importLocalFiles",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40693590,
+          "size": 40704500,
           "minOSVersion": "26.0"
         }
       ]
