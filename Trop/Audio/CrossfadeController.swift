@@ -337,21 +337,13 @@ final class CrossfadeController {
         mainGain = 0
         player.applyPlayerVolume()
 
-        // Arm incoming DJ Automix filters (silence trimmer / bass-swap) before loading the next song
-        let nextFilter = Self.incomingFilterChain(
-            automixStyle: plan.automixStyle,
-            skipSilence: plan.skipSilence
-        )
-        if mainAutomixFilter != nextFilter {
-            mainAutomixFilter = nextFilter
-            player.applyPlaybackSettings()
-        }
+        // Do NOT rebuild the main player's `af` graph during handoff (causes an audible freeze/dropout).
+        // Outgoing DJ EQ/echo/tape-stop filters already live on the primed tail player.
 
         guard NowPlaying.shared.advanceForCrossfade(), let incomingId = NowPlaying.shared.videoId else {
             Log.crossfade.notice("Could not advance for \(plan.videoId); fade skipped")
             tail.pause()
-            clearAutomixFilterIfNeeded()
-            mainGain = 1
+                mainGain = 1
             player.applyPlayerVolume()
             skippedVideoId = plan.videoId
             phase = .idle
@@ -465,12 +457,6 @@ final class CrossfadeController {
             switch fade.automixStyle {
             case .club:
                 mainGain = sin(pow(progress, 0.82) * .pi / 2)
-                let bassInT = min(1, max(0, (progress - 0.35) / 0.40))
-                let targetInDb = -9.0 * (1 - bassInT)
-                if fade.lastInFilterParam.map({ abs($0 - targetInDb) >= 0.5 }) ?? true {
-                    player.sendAudioFilterCommand(label: "automix_in", command: "g", arg: String(format: "%.1f", targetInDb))
-                    fade.lastInFilterParam = targetInDb
-                }
             case .quick:
                 mainGain = sin(pow(progress, 0.68) * .pi / 2)
             case .tapeStop:
@@ -523,7 +509,8 @@ final class CrossfadeController {
             skippedVideoId = prime.videoId
             phase = .idle
         case .audioReconfigured:
-            // Opening an mpv output resets the session mode; restore long-form playback
+            // Skip mid-fade setActive(true) calls so CoreAudio doesn't stutter while both players overlap
+            if case .fading = phase { return }
             PlayerController.shared.assertAudioSession()
         case .wentIdle:
             // The tail's output closed (failed file, mpv idle) and took the session down; restart the main output
