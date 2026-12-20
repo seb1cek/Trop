@@ -648,7 +648,7 @@ private struct LyricsLineView: View {
 
     private func interpolatedTime(at date: Date) -> TimeInterval {
         let elapsed = NowPlaying.shared.isPlaying ? max(0, date.timeIntervalSince(anchorDate)) : 0
-        return anchorTime + elapsed + SettingsStore.shared.lyricsOffsetSeconds
+        return anchorTime + elapsed + SettingsStore.shared.effectiveLyricsOffset(for: NowPlaying.shared.videoId)
     }
 
     var body: some View {
@@ -726,9 +726,7 @@ private struct LyricsLineView: View {
                 let p = (current - word.startTime) / max(0.05, word.endTime - word.startTime)
                 opacity = 0.30 + 0.70 * max(0, min(1, p))
             }
-            return partial + Text(prefix + word.text)
-                .font(baseFont)
-                .foregroundColor(.white.opacity(opacity))
+            return Text("\(partial)\(Text(prefix + word.text).font(baseFont).foregroundColor(.white.opacity(opacity)))")
         }
         return combined
             .shadow(color: .white.opacity(0.28), radius: 10)
