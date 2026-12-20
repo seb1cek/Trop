@@ -800,7 +800,7 @@ extension NowPlaying {
     }
 
     /// Publishes a loaded image as the current artwork (cropped square), if `videoId` is still the song loading
-    private func publishArtwork(_ image: UIImage, videoId: String) {
+    private func publishArtwork(_ image: UIImage, videoId: String, allowITunesUpgrade: Bool = true) {
         guard lastLoadedVideoId == videoId else { return }
         let cropped = image.centerCroppedSquare()
         thumbnailUIImage = cropped
@@ -808,6 +808,30 @@ extension NowPlaying {
         thumbnailVersion &+= 1
         updateDominantColors(from: cropped, videoId: videoId)
         PlayerController.shared.updateNowPlayingArtwork()
+
+        if allowITunesUpgrade,
+           settings.hdSquareArtworkFallback,
+           !videoId.hasPrefix("local_"),
+           image.size.width > 0,
+           image.size.height > 0 {
+            let diff = abs(image.size.width - image.size.height)
+            let minSide = min(image.size.width, image.size.height)
+            if diff > minSide * 0.15 {
+                let songTitle = self.title
+                let songArtist = self.displayArtist
+                Task {
+                    guard let hdURL = await iTunesArtworkFallback.shared.squareArtwork(
+                        title: songTitle,
+                        artist: songArtist
+                    ) else { return }
+                    guard let hdImage = try? await ArtworkLoader.image(for: hdURL) else { return }
+                    await MainActor.run {
+                        guard self.lastLoadedVideoId == videoId else { return }
+                        self.publishArtwork(hdImage, videoId: videoId, allowITunesUpgrade: false)
+                    }
+                }
+            }
+        }
     }
 
     private func loadThumbnailFromCDN(videoId: String, thumbnailUrl: String? = nil) {
