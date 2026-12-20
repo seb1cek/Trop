@@ -69,3 +69,62 @@ enum ArtworkURLs {
         SwiftyTube.ArtworkURLs.sdVariant(url)
     }
 }
+
+// MARK: - HD Square Artwork Fallback (iTunes Search API)
+
+/// Looks up a square 1000x1000 album cover from Apple's public iTunes Search API
+/// when a YouTube track only provides a low-resolution or 16:9 video thumbnail.
+actor iTunesArtworkFallback {
+    static let shared = iTunesArtworkFallback()
+
+    private var cache: [String: URL?] = [:]
+
+    func squareArtwork(title: String, artist: String) async -> URL? {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else { return nil }
+
+        let key = "\(trimmedArtist.lowercased())|\(trimmedTitle.lowercased())"
+        if let cached = cache[key] {
+            return cached
+        }
+
+        let term = trimmedArtist.isEmpty ? trimmedTitle : "\(trimmedArtist) \(trimmedTitle)"
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "itunes.apple.com"
+        components.path = "/search"
+        components.queryItems = [
+            URLQueryItem(name: "term", value: term),
+            URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "limit", value: "1"),
+        ]
+        guard let url = components.url else { return nil }
+
+        do {
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 4
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            let decoded = try JSONDecoder().decode(Response.self, from: data)
+            guard let raw = decoded.results.first?.artworkUrl100 else {
+                cache[key] = .some(nil)
+                return nil
+            }
+            let hd = raw.replacingOccurrences(of: "100x100bb", with: "1000x1000bb")
+            let resolved = URL(string: hd)
+            cache[key] = .some(resolved)
+            return resolved
+        } catch {
+            return nil
+        }
+    }
+
+    private struct Response: Decodable {
+        let results: [Track]
+    }
+
+    private struct Track: Decodable {
+        let artworkUrl100: String?
+    }
+}
