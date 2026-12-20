@@ -31,6 +31,7 @@ struct FullPlayerView: View {
     @State private var pendingRoute: DetailRoute?
     @State private var showSongMenu = false
     @State private var artworkEntryOffset: CGFloat = 0
+    @State private var showLikeBurst = false
     @State private var lyricPreview = LyricPreview.empty
     @State private var lyricPreviewVideoId: String?
     @State private var canvasDominantColors: [Color]?
@@ -263,9 +264,11 @@ struct FullPlayerView: View {
                 guard settings.artworkSwipeNavigation else { return }
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
                 if value.translation.width < -60, np.hasNext {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     np.playNext()
                     slideInArtwork(fromLeft: false)
                 } else if value.translation.width > 60, np.hasPrevious {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     np.playPrevious()
                     slideInArtwork(fromLeft: true)
                 }
@@ -517,6 +520,28 @@ struct FullPlayerView: View {
                 enabled: settings.canvasEnabled,
                 onDominantColorsChange: { canvasDominantColors = $0 }
             )
+            if showLikeBurst {
+                Image(systemName: isLiked ? "heart.fill" : "heart.slash.fill")
+                    .font(.system(size: 84, weight: .bold))
+                    .foregroundStyle(isLiked ? Color.pink : Color.white)
+                    .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+            }
+        }
+        .onTapGesture(count: 2) {
+            guard np.queueSongs.indices.contains(np.queueIndex) else { return }
+            let song = np.queueSongs[np.queueIndex]
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            Task { await likeStore.toggle(song: song) }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.6)) {
+                showLikeBurst = true
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(650))
+                withAnimation(.easeOut(duration: 0.25)) {
+                    showLikeBurst = false
+                }
+            }
         }
         .onTapGesture {
             // Casting sends audio only, so there is no video to flip to
