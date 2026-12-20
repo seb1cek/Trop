@@ -6,16 +6,33 @@
 import SwiftUI
 
 struct IntegrationsSettingsView: View {
+    @Environment(SettingsStore.self) private var settings
+
     var body: some View {
         ThemedList {
             Section {
-                SettingsNavigationRow("Discord", icon: "gamecontroller") {
+                SettingsNavigationRow(
+                    "Discord",
+                    icon: "gamecontroller.fill",
+                    tint: .indigo,
+                    value: DiscordIntegration.shared.isEnabled ? "On" : "Off"
+                ) {
                     DiscordSettingsView()
                 }
-                SettingsNavigationRow("Canvas", icon: "film") {
+                SettingsNavigationRow(
+                    "Canvas",
+                    icon: "film.fill",
+                    tint: .pink,
+                    value: settings.canvasEnabled ? "On" : "Off"
+                ) {
                     CanvasSettingsView()
                 }
-                SettingsNavigationRow("SponsorBlock", icon: "forward.end") {
+                SettingsNavigationRow(
+                    "SponsorBlock",
+                    icon: "forward.end.fill",
+                    tint: .red,
+                    value: SponsorBlock.isEnabled ? "On" : "Off"
+                ) {
                     SponsorBlockSettingsView()
                 }
             } footer: {
