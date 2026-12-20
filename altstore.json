@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.8",
-          "buildVersion": "19",
-          "date": "2026-12-20T22:01:50Z",
-          "localizedDescription": "Nightly build #19: Fix compile errors in DownloadManager.importLocalFiles",
+          "version": "0.1.9",
+          "buildVersion": "20",
+          "date": "2026-12-20T22:10:55Z",
+          "localizedDescription": "Nightly build #20: Nightly build #20",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40704500,
+          "size": 40702977,
           "minOSVersion": "26.0"
         }
       ]
