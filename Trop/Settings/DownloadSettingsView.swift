@@ -111,6 +111,18 @@ struct DownloadSettingsView: View {
                 }
 
                 Spacer(minLength: 0)
+
+                Button("Clear Cache") {
+                    if let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+                        let names = (try? FileManager.default.contentsOfDirectory(atPath: caches.path)) ?? []
+                        for name in names where name.hasPrefix("trop_") {
+                            try? FileManager.default.removeItem(at: caches.appendingPathComponent(name))
+                        }
+                    }
+                    Task { await refreshStats() }
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
             }
         }
         .padding(18)
