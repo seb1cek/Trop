@@ -76,11 +76,6 @@ jobs:
           FFMPEG_KIT_TAG: ${{ env.FFMPEG_KIT_TAG }}
           CURRENT_PROJECT_VERSION: ${{ github.run_number }}
 
-      - name: Upload iOS IPA artifact
-        uses: actions/upload-artifact@v7.0.1
-        with:
-          name: Trop-iOS
-          path: build/Trop.ipa
 
       - name: Publish nightly release
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
