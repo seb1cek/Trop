@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.0.7",
-          "buildVersion": "9",
-          "date": "2026-12-20T20:51:46Z",
-          "localizedDescription": "Nightly build #9: Add safe upstream sync workflow and trigger Nightly Build",
+          "version": "0.1.1",
+          "buildVersion": "12",
+          "date": "2026-12-20T21:09:51Z",
+          "localizedDescription": "Nightly build #12: Fix missing $0 in PlayerMenuSheet EQ preset lookup",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40561546,
+          "size": 40623622,
           "minOSVersion": "26.0"
         }
       ]
