@@ -78,6 +78,7 @@ final class SongRecognizerModel: NSObject, SHSessionDelegate {
         audioEngine = nil
         session = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        PlayerController.shared.assertAudioSession()
     }
 
     nonisolated func session(_ session: SHSession, didFind match: SHMatch) {
