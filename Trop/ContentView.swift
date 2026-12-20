@@ -10,6 +10,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(SettingsStore.self) private var settings
+    @Bindable private var queueGuard = QueueGuardState.shared
     @State private var nowPlaying = NowPlaying.shared
     @State private var selectedTab = SettingsStore.shared.defaultTab
     @State private var previousTab = SettingsStore.shared.defaultTab
@@ -26,6 +27,18 @@ struct ContentView: View {
         tabBarWithAccessory
             .background {
                 backgroundLayer
+                    .confirmationDialog(
+                        "Protect Current Queue?",
+                        isPresented: $queueGuard.isPresented,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Play Next") { queueGuard.playNext() }
+                        Button("Add to Queue") { queueGuard.addToQueue() }
+                        Button("Replace Queue", role: .destructive) { queueGuard.replaceQueue() }
+                        Button("Cancel", role: .cancel) { queueGuard.pending = nil }
+                    } message: {
+                        Text("You have \(nowPlaying.queueSongs.count) tracks queued. Choose how to handle \"\(queueGuard.pending?.tappedSong.title ?? "this track")\".")
+                    }
             }
             .overlay {
                 if isExpanded {
