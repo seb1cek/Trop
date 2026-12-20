@@ -314,14 +314,20 @@ final class CrossfadeController {
         }
         let fade = min(plan.fade, plan.end - position)
 
-        // Start the primed tail FIRST so its audio output is live before muting main (eliminates ~0.3s dead-air gap)
-        tail.start(at: position, volume: Self.mpvVolume(gain: 1))
+        // Start the primed tail FIRST and wait briefly for it to confirm unpause/playback before muting main
+        let startSeq = tail.start(at: position, volume: Self.mpvVolume(gain: 1))
         let handoffToken = prime.token
         triggerTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(65))
-            guard !Task.isCancelled, let self else { return }
-            guard case .primed(let currentPrime) = self.phase, currentPrime.token == handoffToken else { return }
-            self.completeTriggerHandoff(plan: plan, fade: fade)
+            // Poll cached lock-protected tail state (never blocks main thread) for up to 250ms
+            for step in 0..<10 {
+                try? await Task.sleep(for: .milliseconds(25))
+                guard !Task.isCancelled, let self else { return }
+                guard case .primed(let currentPrime) = self.phase, currentPrime.token == handoffToken else { return }
+                if self.tail.hasStartedPlaying(since: startSeq) || step == 9 {
+                    self.completeTriggerHandoff(plan: plan, fade: fade)
+                    return
+                }
+            }
         }
     }
 
@@ -555,9 +561,21 @@ private struct TailSound: Sendable {
     let pitch: Double
 }
 
-/// The second mpv instance; mpv calls go through a serial queue, events are read on their own thread
+/// The second mpv instance; mpv calls go through a serial queue, observed state is cached behind a lock so the main thread never blocks
 private final class CrossfadeTail: @unchecked Sendable {
+    private struct CachedState {
+        var position: TimeInterval?
+        var isAtEnd = false
+        var isPaused = true
+        var startSeq = 0
+        var lastStartedSeq = -1
+        var lastSentVolume: Double?
+        var lastPositionUpdate: TimeInterval?
+    }
+
     private let queue = DispatchQueue(label: "com.686udjie.Trop.crossfadeTail")
+    private let stateLock = NSLock()
+    private var state = CachedState()
     private let onEvent: @Sendable (TailEvent) -> Void
     /// Written once on `queue`; the mpv client API is thread-safe
     private var handle: OpaquePointer?
@@ -568,8 +586,21 @@ private final class CrossfadeTail: @unchecked Sendable {
         self.onEvent = onEvent
     }
 
+    private func withState<T>(_ body: (inout CachedState) -> T) -> T {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return body(&state)
+    }
+
     /// Loads `url` paused at `start`
     func load(url: String, start: TimeInterval, sound: TailSound, volume: Double, token: Int) {
+        withState {
+            $0.position = start
+            $0.isAtEnd = false
+            $0.isPaused = true
+            $0.lastSentVolume = volume
+            $0.lastPositionUpdate = nil
+        }
         queue.async { [weak self] in
             guard let self, let mpv = self.ensureHandle() else { return }
             self.pendingToken = token
@@ -591,23 +622,49 @@ private final class CrossfadeTail: @unchecked Sendable {
         }
     }
 
-    /// Plays from `position`, seeking exactly if the tail is elsewhere
-    func start(at position: TimeInterval, volume: Double) {
+    /// Plays from `position`, avoiding slow exact seeks over HTTPS when already close
+    @discardableResult
+    func start(at position: TimeInterval, volume: Double) -> Int {
+        let seq = withState { s -> Int in
+            s.startSeq += 1
+            s.isAtEnd = false
+            s.lastSentVolume = volume
+            s.lastPositionUpdate = nil
+            return s.startSeq
+        }
         queue.async { [weak self] in
-            guard let mpv = self?.handle else { return }
+            guard let self, let mpv = self.handle else { return }
             var vol = volume
             mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &vol)
             var current = Double(0)
-            mpv_get_property(mpv, "time-pos", MPV_FORMAT_DOUBLE, &current)
-            if abs(current - position) > 0.12 {
-                let args = ["seek", String(format: "%.3f", position), "absolute+exact"]
+            let gotPos = mpv_get_property(mpv, "time-pos", MPV_FORMAT_DOUBLE, &current) >= 0
+            // Avoid expensive exact seeks on HTTPS streams unless drift is clearly audible
+            if gotPos && abs(current - position) > 0.35 {
+                let args = ["seek", String(format: "%.3f", position), "absolute"]
                 _ = args.withUnsafeCArg { mpv_command(mpv, $0) }
             }
             mpv_set_property_string(mpv, "pause", "no")
+            self.withState {
+                $0.isPaused = false
+                $0.lastStartedSeq = seq
+            }
         }
+        return seq
+    }
+
+    func hasStartedPlaying(since seq: Int) -> Bool {
+        withState { $0.lastStartedSeq >= seq && !$0.isPaused }
     }
 
     func setVolume(_ volume: Double) {
+        let shouldSend = withState { s -> Bool in
+            if let last = s.lastSentVolume, abs(last - volume) < 0.5 {
+                return false
+            }
+            s.lastSentVolume = volume
+            return true
+        }
+        guard shouldSend else { return }
         queue.async { [weak self] in
             guard let mpv = self?.handle else { return }
             var vol = volume
@@ -633,22 +690,17 @@ private final class CrossfadeTail: @unchecked Sendable {
 
     /// Pauses with the file loaded so the output stays open
     func pause() {
+        withState { $0.isPaused = true }
         queue.async { [weak self] in
             guard let mpv = self?.handle else { return }
             mpv_set_property_string(mpv, "pause", "yes")
         }
     }
 
-    /// Position (nil while unknown) and end-of-file, in one hop onto the queue
+    /// Non-blocking snapshot from observed mpv properties (never calls queue.sync on the main thread)
     func playbackState() -> (position: TimeInterval?, isAtEnd: Bool) {
-        queue.sync { () -> (position: TimeInterval?, isAtEnd: Bool) in
-            guard let mpv = handle else { return (nil, true) }
-            var position = Double(0)
-            let hasPosition = mpv_get_property(mpv, "time-pos", MPV_FORMAT_DOUBLE, &position) >= 0
-            var eof = Int32(0)
-            mpv_get_property(mpv, "eof-reached", MPV_FORMAT_FLAG, &eof)
-            return (hasPosition ? position : nil, eof != 0)
-        }
+        guard handle != nil else { return (nil, true) }
+        return withState { ($0.position, $0.isAtEnd) }
     }
 
     // MARK: Setup
@@ -666,16 +718,14 @@ private final class CrossfadeTail: @unchecked Sendable {
         mpv_set_option_string(mpv, "force-window", "no")
         mpv_set_option_string(mpv, "msg-level", "all=error")
         mpv_set_option_string(mpv, "hwdec", "no")
-        #if targetEnvironment(simulator)
+        // Never request exclusive audio on the tail: sharing the iOS audio session prevents CoreAudio stalls
         mpv_set_option_string(mpv, "audio-exclusive", "no")
-        #else
-        mpv_set_option_string(mpv, "audio-exclusive", "yes")
-        #endif
         // Never close the audio output (see CrossfadeController)
         mpv_set_option_string(mpv, "idle", "yes")
         mpv_set_option_string(mpv, "keep-open", "always")
         mpv_set_option_string(mpv, "gapless-audio", "yes")
-        mpv_set_option_string(mpv, "hr-seek", "yes")
+        // Avoid heavy exact-frame seeking stalls on streamed HTTPS audio during transitions
+        mpv_set_option_string(mpv, "hr-seek", "no")
         mpv_set_option_string(mpv, "cache", "yes")
         mpv_set_option_string(mpv, "cache-secs", "30")
         mpv_set_option_string(mpv, "demuxer-max-bytes", "16MiB")
@@ -688,6 +738,9 @@ private final class CrossfadeTail: @unchecked Sendable {
         }
         PlayerController.applyPostInitProperties(mpv)
         mpv_observe_property(mpv, 0, "idle-active", MPV_FORMAT_FLAG)
+        mpv_observe_property(mpv, 0, "time-pos", MPV_FORMAT_DOUBLE)
+        mpv_observe_property(mpv, 0, "eof-reached", MPV_FORMAT_FLAG)
+        mpv_observe_property(mpv, 0, "pause", MPV_FORMAT_FLAG)
         handle = mpv
 
         let thread = Thread { [weak self] in
@@ -719,16 +772,38 @@ private final class CrossfadeTail: @unchecked Sendable {
                 }
             case MPV_EVENT_PROPERTY_CHANGE:
                 guard let prop = event.pointee.data?.load(as: mpv_event_property.self),
-                      let name = prop.name, String(cString: name) == "idle-active",
-                      prop.format == MPV_FORMAT_FLAG,
-                      prop.data?.load(as: Int32.self) == 1
+                      let name = prop.name
                 else { break }
-                let hadFile = queue.sync { () -> Bool in
-                    let had = hasLoadedFile
-                    hasLoadedFile = false
-                    return had
+                let propName = String(cString: name)
+                switch propName {
+                case "time-pos":
+                    if prop.format == MPV_FORMAT_DOUBLE, let pos = prop.data?.load(as: Double.self) {
+                        withState {
+                            $0.position = pos
+                            $0.lastPositionUpdate = pos
+                        }
+                    }
+                case "eof-reached":
+                    if prop.format == MPV_FORMAT_FLAG, let eof = prop.data?.load(as: Int32.self) {
+                        withState { $0.isAtEnd = eof != 0 }
+                    }
+                case "pause":
+                    if prop.format == MPV_FORMAT_FLAG, let paused = prop.data?.load(as: Int32.self) {
+                        withState { $0.isPaused = paused != 0 }
+                    }
+                case "idle-active":
+                    guard prop.format == MPV_FORMAT_FLAG,
+                          prop.data?.load(as: Int32.self) == 1
+                    else { break }
+                    let hadFile = queue.sync { () -> Bool in
+                        let had = hasLoadedFile
+                        hasLoadedFile = false
+                        return had
+                    }
+                    if hadFile { onEvent(.wentIdle) }
+                default:
+                    break
                 }
-                if hadFile { onEvent(.wentIdle) }
             case MPV_EVENT_SHUTDOWN:
                 return
             default:
