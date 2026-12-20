@@ -15,6 +15,26 @@ enum PlaybackQueue {
     /// Plays `songs[startIndex]` (clamped). Used by detail play-all / play-song.
     static func play(_ songs: [SongItem], startIndex: Int = 0, log: AppLogger, context: String) {
         guard !songs.isEmpty else { return }
+        let index = min(max(startIndex, 0), songs.count - 1)
+        let first = songs[index]
+        let np = NowPlaying.shared
+        if SettingsStore.shared.queueGuardEnabled,
+           np.isPlaying,
+           np.queueSongs.count >= 5,
+           !np.queueSongs.contains(where: { $0.videoId == first.videoId }) {
+            QueueGuardState.shared.pending = QueueGuardRequest(
+                songs: songs,
+                startIndex: index,
+                log: log,
+                context: context
+            )
+            return
+        }
+        playImmediate(songs, startIndex: index, log: log, context: context)
+    }
+
+    static func playImmediate(_ songs: [SongItem], startIndex: Int = 0, log: AppLogger, context: String) {
+        guard !songs.isEmpty else { return }
         SleepTimerController.shared.noteUserInteraction()
         let index = min(max(startIndex, 0), songs.count - 1)
         let first = songs[index]
@@ -113,5 +133,45 @@ enum PlaybackQueue {
             merged.artists = old.artists
             return merged
         }
+    }
+}
+
+struct QueueGuardRequest {
+    let songs: [SongItem]
+    let startIndex: Int
+    let log: AppLogger
+    let context: String
+    var tappedSong: SongItem { songs[min(max(startIndex, 0), songs.count - 1)] }
+}
+
+@MainActor
+@Observable
+final class QueueGuardState {
+    static let shared = QueueGuardState()
+    var pending: QueueGuardRequest?
+
+    var isPresented: Bool {
+        get { pending != nil }
+        set { if !newValue { pending = nil } }
+    }
+
+    func playNext() {
+        guard let req = pending else { return }
+        pending = nil
+        let np = NowPlaying.shared
+        let insertAt = min(np.queueIndex + 1, np.queueSongs.count)
+        np.queueSongs.insert(req.tappedSong, at: insertAt)
+    }
+
+    func addToQueue() {
+        guard let req = pending else { return }
+        pending = nil
+        NowPlaying.shared.queueSongs.append(req.tappedSong)
+    }
+
+    func replaceQueue() {
+        guard let req = pending else { return }
+        pending = nil
+        PlaybackQueue.playImmediate(req.songs, startIndex: req.startIndex, log: req.log, context: req.context)
     }
 }
