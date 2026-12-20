@@ -11,6 +11,30 @@ protocol SettingsOption: CaseIterable, Hashable, Identifiable, RawRepresentable 
     var displayName: String { get }
 }
 
+enum AutomixStyle: String, CaseIterable, Identifiable, SettingsOption {
+    case club
+    case smooth
+    case quick
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .club: return "Club Bass Swap"
+        case .smooth: return "Smooth Filter"
+        case .quick: return "Quick Cut"
+        }
+    }
+
+    /// Default transition length when the Crossfade slider is at 0
+    var defaultDuration: TimeInterval {
+        switch self {
+        case .club: return 8
+        case .smooth: return 8
+        case .quick: return 4
+        }
+    }
+}
 enum ThemeMode: String, CaseIterable, Identifiable, SettingsOption {
     case system
     case light
@@ -281,6 +305,21 @@ final class SettingsStore {
         didSet { Self.defaults.set(crossfadeKeepAlbumsGapless, forKey: Keys.crossfadeKeepAlbumsGapless) }
     }
 
+    /// DJ-style automix transitions (EQ bass-swap / filter sweep + silence trimming)
+    var automixEnabled: Bool {
+        didSet { Self.defaults.set(automixEnabled, forKey: Keys.automixEnabled) }
+    }
+
+    /// Active DJ transition style when Automix is enabled
+    var automixStyle: AutomixStyle {
+        didSet { Self.defaults.set(automixStyle.rawValue, forKey: Keys.automixStyle) }
+    }
+
+    /// Trims leading dead silence on incoming tracks during Automix transitions
+    var automixSkipSilence: Bool {
+        didSet { Self.defaults.set(automixSkipSilence, forKey: Keys.automixSkipSilence) }
+    }
+
     /// Playback speed for podcast episodes; songs use `songPlaybackSpeed`
     var podcastPlaybackSpeed: Double {
         didSet { Self.defaults.set(podcastPlaybackSpeed, forKey: Keys.podcastPlaybackSpeed) }
@@ -467,6 +506,9 @@ final class SettingsStore {
         static let gaplessPlayback = "settings.gaplessPlayback"
         static let crossfadeSeconds = "settings.crossfadeSeconds"
         static let crossfadeKeepAlbumsGapless = "settings.crossfadeKeepAlbumsGapless"
+        static let automixEnabled = "settings.automixEnabled"
+        static let automixStyle = "settings.automixStyle"
+        static let automixSkipSilence = "settings.automixSkipSilence"
         static let podcastPlaybackSpeed = "settings.podcastPlaybackSpeed"
         static let songPlaybackSpeed = "settings.songPlaybackSpeed"
         static let songPitch = "settings.songPitch"
@@ -544,6 +586,9 @@ final class SettingsStore {
         gaplessPlayback = Self.load(Keys.gaplessPlayback, default: true)
         crossfadeSeconds = min(12, max(0, Self.load(Keys.crossfadeSeconds, default: 0 as Double)))
         crossfadeKeepAlbumsGapless = Self.load(Keys.crossfadeKeepAlbumsGapless, default: true)
+        automixEnabled = Self.load(Keys.automixEnabled, default: true)
+        automixStyle = Self.loadEnum(Keys.automixStyle, default: .club)
+        automixSkipSilence = Self.load(Keys.automixSkipSilence, default: true)
         podcastPlaybackSpeed = min(3, max(0.5, Self.load(Keys.podcastPlaybackSpeed, default: 1 as Double)))
         songPlaybackSpeed = min(2, max(0.5, Self.load(Keys.songPlaybackSpeed, default: 1 as Double)))
         songPitch = min(12, max(-12, Self.load(Keys.songPitch, default: 0)))
