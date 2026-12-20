@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.16",
-          "buildVersion": "27",
-          "date": "2026-12-20T23:08:10Z",
-          "localizedDescription": "Nightly build #27: Fix SongItem properties and ForEach id in Offline Only Search",
+          "version": "0.1.17",
+          "buildVersion": "28",
+          "date": "2026-12-20T23:35:14Z",
+          "localizedDescription": "Nightly build #28: Resume restored track at saved timestamp on Play or Seek",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40754034,
+          "size": 40758769,
           "minOSVersion": "26.0"
         }
       ]
