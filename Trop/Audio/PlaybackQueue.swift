@@ -47,7 +47,7 @@ enum PlaybackQueue {
     /// Shuffled variant of `play(_:startIndex:)`.
     static func playShuffled(_ songs: [SongItem], log: AppLogger, context: String) {
         guard !songs.isEmpty else { return }
-        play(songs.shuffled(), log: log, context: context)
+        play(NowPlaying.smartShuffled(songs), log: log, context: context)
     }
 
     /// Plays `song`, reusing `songs` as the queue when it contains it.
