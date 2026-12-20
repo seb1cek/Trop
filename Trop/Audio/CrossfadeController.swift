@@ -9,8 +9,8 @@ import Combine
 import Foundation
 import Libmpv
 
-/// Crossfades songs: a second, audio-only mpv player (the "tail") plays the outgoing song's end while the main
-/// player starts the next; neither closes its audio output, as that deactivates the shared session
+/// Crossfades and DJ-automixes songs: a second, audio-only mpv player (the "tail") plays the outgoing song's end
+/// while the main player starts the next; neither closes its audio output, as that deactivates the shared session
 @MainActor
 final class CrossfadeController {
     static let shared = CrossfadeController()
@@ -25,6 +25,8 @@ final class CrossfadeController {
     private var mainGain: Double = 1
     /// Multiplier for mpv's cubic `volume`
     var mainVolumeFactor: Double { Self.volumeFactor(forGain: mainGain) }
+    /// Temporary mpv audio filter applied to the incoming track during DJ Automix transitions
+    private(set) var mainAutomixFilter: String = ""
 
     private struct Plan {
         let videoId: String
@@ -33,6 +35,8 @@ final class CrossfadeController {
         let fade: TimeInterval
         let fadeStart: TimeInterval
         let end: TimeInterval
+        let automixStyle: AutomixStyle?
+        let skipSilence: Bool
     }
 
     private struct Prime {
@@ -42,6 +46,7 @@ final class CrossfadeController {
         let start: TimeInterval
         /// Main player's pitch when loaded, so a change reloads the tail
         let pitch: Double
+        let automixStyle: AutomixStyle?
         let token: Int
         var isLoaded = false
         /// Next song resolved, so it loads before the muted original ends
@@ -53,9 +58,12 @@ final class CrossfadeController {
         let end: TimeInterval
         let fade: TimeInterval
         let startedAt: Date
+        let automixStyle: AutomixStyle?
         /// Set on file load; until then a repeat of the same video looks started
         var isIncomingLoaded = false
         var incomingStart: TimeInterval?
+        var lastOutFilterParam: Double?
+        var lastInFilterParam: Double?
     }
 
     private enum Phase {
@@ -138,7 +146,12 @@ final class CrossfadeController {
 
     private func plan(duration: TimeInterval) -> Plan? {
         let settings = SettingsStore.shared
-        let fade = settings.crossfadeSeconds
+        let automixStyle: AutomixStyle? = settings.automixEnabled ? settings.automixStyle : nil
+        let fade: TimeInterval = if let style = automixStyle {
+            settings.crossfadeSeconds >= 2 ? settings.crossfadeSeconds : style.defaultDuration
+        } else {
+            settings.crossfadeSeconds
+        }
         guard fade >= 1 else { return nil }
         let nowPlaying = NowPlaying.shared
         let player = PlayerController.shared
@@ -176,8 +189,14 @@ final class CrossfadeController {
         let end = SponsorBlockIntegration.shared.effectiveEnd(videoId: videoId, duration: duration)
         guard end >= fade * 2 + 10 else { return nil }
         return Plan(
-            videoId: videoId, nextVideoId: queue[nextIndex].videoId, url: stream.url,
-            fade: fade, fadeStart: end - fade, end: end
+            videoId: videoId,
+            nextVideoId: queue[nextIndex].videoId,
+            url: stream.url,
+            fade: fade,
+            fadeStart: end - fade,
+            end: end,
+            automixStyle: automixStyle,
+            skipSilence: settings.automixEnabled && settings.automixSkipSilence
         )
     }
 
@@ -196,6 +215,34 @@ final class CrossfadeController {
         return prime.videoId == plan.videoId && prime.nextVideoId == plan.nextVideoId
             && prime.url == plan.url && abs(prime.start - plan.fadeStart) < 3
             && prime.pitch == PlayerController.shared.playbackPitch
+            && prime.automixStyle == plan.automixStyle
+    }
+
+    private static func tailFilterChain(base: String, automixStyle: AutomixStyle?) -> String {
+        var parts: [String] = base.isEmpty ? [] : [base]
+        switch automixStyle {
+        case .club:
+            // Starts transparent (0 dB), smoothly ducks sub-bass via af-command during the swap
+            parts.append("@automix_out:lavfi=[bass=g=0:f=115:w=0.65]")
+        case .smooth:
+            // Starts open (18 kHz), sweeps down to warm low-pass during fade-out
+            parts.append("@automix_out:lavfi=[lowpass=f=18000:p=2]")
+        case .quick, nil:
+            break
+        }
+        return parts.joined(separator: ",")
+    }
+
+    private static func incomingFilterChain(automixStyle: AutomixStyle?, skipSilence: Bool) -> String {
+        var parts: [String] = []
+        if skipSilence {
+            parts.append("lavfi=[silenceremove=start_periods=1:start_duration=0.05:start_threshold=-40dB]")
+        }
+        if automixStyle == .club {
+            // Starts with tucked sub-bass (-9 dB) and rises cleanly to 0 dB at the midpoint swap
+            parts.append("@automix_in:lavfi=[bass=g=-9:f=115:w=0.65]")
+        }
+        return parts.joined(separator: ",")
     }
 
     private func prime(_ plan: Plan) {
@@ -203,14 +250,24 @@ final class CrossfadeController {
         let token = token
         let pitch = PlayerController.shared.playbackPitch
         phase = .primed(Prime(
-            videoId: plan.videoId, nextVideoId: plan.nextVideoId, url: plan.url, start: plan.fadeStart,
-            pitch: pitch, token: token
+            videoId: plan.videoId,
+            nextVideoId: plan.nextVideoId,
+            url: plan.url,
+            start: plan.fadeStart,
+            pitch: pitch,
+            automixStyle: plan.automixStyle,
+            token: token
         ))
-        Log.crossfade.info("Priming tail for \(plan.videoId) at \(Int(plan.fadeStart))s, fade \(Int(plan.fade))s")
+        let modeLabel = plan.automixStyle?.rawValue ?? "crossfade"
+        Log.crossfade.info("Priming tail (\(modeLabel)) for \(plan.videoId) at \(Int(plan.fadeStart))s, fade \(Int(plan.fade))s")
+        let tailFilters = Self.tailFilterChain(
+            base: PlayerController.shared.audioFilterChain,
+            automixStyle: plan.automixStyle
+        )
         tail.load(
             url: plan.url,
             start: plan.fadeStart,
-            sound: TailSound(filters: PlayerController.shared.audioFilterChain, pitch: pitch),
+            sound: TailSound(filters: tailFilters, pitch: pitch),
             volume: Self.mpvVolume(gain: 1),
             token: token
         )
@@ -254,17 +311,35 @@ final class CrossfadeController {
         player.applyPlayerVolume()
         tail.start(at: position, volume: Self.mpvVolume(gain: 1))
 
+        // Arm incoming DJ Automix filters (silence trimmer / bass-swap) before loading the next song
+        let nextFilter = Self.incomingFilterChain(
+            automixStyle: plan.automixStyle,
+            skipSilence: plan.skipSilence
+        )
+        if mainAutomixFilter != nextFilter {
+            mainAutomixFilter = nextFilter
+            player.applyPlaybackSettings()
+        }
+
         guard NowPlaying.shared.advanceForCrossfade(), let incomingId = NowPlaying.shared.videoId else {
             Log.crossfade.notice("Could not advance for \(plan.videoId); fade skipped")
             tail.pause()
+            clearAutomixFilterIfNeeded()
             mainGain = 1
             player.applyPlayerVolume()
             skippedVideoId = plan.videoId
             phase = .idle
             return
         }
-        Log.crossfade.info("Fading \(plan.videoId) → \(incomingId) over \(String(format: "%.1f", fade))s")
-        phase = .fading(Fade(incomingId: incomingId, end: plan.end, fade: fade, startedAt: Date()))
+        let modeLabel = plan.automixStyle?.rawValue ?? "crossfade"
+        Log.crossfade.info("Mixing (\(modeLabel)) \(plan.videoId) → \(incomingId) over \(String(format: "%.1f", fade))s")
+        phase = .fading(Fade(
+            incomingId: incomingId,
+            end: plan.end,
+            fade: fade,
+            startedAt: Date(),
+            automixStyle: plan.automixStyle
+        ))
         startRamp()
     }
 
@@ -296,8 +371,45 @@ final class CrossfadeController {
         let tailState = tail.playbackState()
         let remaining = max(0, fade.end - (tailState.position ?? fade.end))
         let tailDone = remaining <= 0.05 || tailState.isAtEnd
-        let outGain = tailDone ? 0 : sin(min(1, remaining / fade.fade) * .pi / 2)
+        let outRatio = min(1, max(0, remaining / fade.fade))
+        let outProgress = 1 - outRatio
+
+        let outGain: Double = if tailDone {
+            0
+        } else {
+            switch fade.automixStyle {
+            case .club:
+                // Holds energy slightly longer into the mix, then exits cleanly after bass swap
+                sin(pow(outRatio, 0.85) * .pi / 2)
+            case .quick:
+                // Tight punchy drop for short DJ cuts
+                sin(pow(outRatio, 1.35) * .pi / 2)
+            case .smooth, nil:
+                sin(outRatio * .pi / 2)
+            }
+        }
         tail.setVolume(Self.mpvVolume(gain: outGain))
+
+        // Real-time outgoing DJ EQ / filter automation (zero-click via af-command)
+        if !tailDone {
+            switch fade.automixStyle {
+            case .club:
+                let swapT = min(1, max(0, (outProgress - 0.15) / 0.60))
+                let targetDb = -15.0 * swapT
+                if fade.lastOutFilterParam.map({ abs($0 - targetDb) >= 0.5 }) ?? true {
+                    tail.sendFilterCommand(label: "automix_out", command: "g", arg: String(format: "%.1f", targetDb))
+                    fade.lastOutFilterParam = targetDb
+                }
+            case .smooth:
+                let targetHz = 18000.0 * pow(1200.0 / 18000.0, outProgress)
+                if fade.lastOutFilterParam.map({ abs($0 - targetHz) >= 150 }) ?? true {
+                    tail.sendFilterCommand(label: "automix_out", command: "f", arg: String(format: "%.0f", targetHz))
+                    fade.lastOutFilterParam = targetHz
+                }
+            case .quick, nil:
+                break
+            }
+        }
 
         // Incoming fades in from when it actually starts
         let player = PlayerController.shared
@@ -310,7 +422,20 @@ final class CrossfadeController {
         }
         if let start = fade.incomingStart {
             let progress = min(1, max(0, (player.currentTime - start) / fade.fade))
-            mainGain = sin(progress * .pi / 2)
+            switch fade.automixStyle {
+            case .club:
+                mainGain = sin(pow(progress, 0.82) * .pi / 2)
+                let bassInT = min(1, max(0, (progress - 0.35) / 0.40))
+                let targetInDb = -9.0 * (1 - bassInT)
+                if fade.lastInFilterParam.map({ abs($0 - targetInDb) >= 0.5 }) ?? true {
+                    player.sendAudioFilterCommand(label: "automix_in", command: "g", arg: String(format: "%.1f", targetInDb))
+                    fade.lastInFilterParam = targetInDb
+                }
+            case .quick:
+                mainGain = sin(pow(progress, 0.68) * .pi / 2)
+            case .smooth, nil:
+                mainGain = sin(progress * .pi / 2)
+            }
             player.applyPlayerVolume()
             incomingDone = progress >= 1
         }
@@ -322,11 +447,18 @@ final class CrossfadeController {
         }
     }
 
+    private func clearAutomixFilterIfNeeded() {
+        guard !mainAutomixFilter.isEmpty else { return }
+        mainAutomixFilter = ""
+        PlayerController.shared.applyPlaybackSettings()
+    }
+
     private func finish() {
         rampTimer?.invalidate()
         rampTimer = nil
         tail.pause()
         phase = .idle
+        clearAutomixFilterIfNeeded()
         if mainGain != 1 {
             mainGain = 1
             PlayerController.shared.applyPlayerVolume()
@@ -439,6 +571,13 @@ private final class CrossfadeTail: @unchecked Sendable {
             guard let mpv = self?.handle else { return }
             var vol = volume
             mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &vol)
+        }
+    }
+
+    func sendFilterCommand(label: String, command: String, arg: String) {
+        queue.async { [weak self] in
+            guard let mpv = self?.handle else { return }
+            _ = ["af-command", label, command, arg].withUnsafeCArg { mpv_command(mpv, $0) }
         }
     }
 
