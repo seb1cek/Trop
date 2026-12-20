@@ -391,6 +391,10 @@ final class SettingsStore {
         didSet { Self.defaults.set(sleepTimerFinishCurrentSong, forKey: Keys.sleepTimerFinishCurrentSong) }
     }
 
+    var sleepTimerFadeSeconds: Int {
+        didSet { Self.defaults.set(sleepTimerFadeSeconds, forKey: Keys.sleepTimerFadeSeconds) }
+    }
+
     var sleepTimerFadeOut: Bool {
         didSet { Self.defaults.set(sleepTimerFadeOut, forKey: Keys.sleepTimerFadeOut) }
     }
@@ -449,6 +453,16 @@ final class SettingsStore {
 
     var wifiOnlyDownloads: Bool {
         didSet { Self.defaults.set(wifiOnlyDownloads, forKey: Keys.wifiOnlyDownloads) }
+    }
+
+    /// Automatically downloads top-played tracks when on Wi-Fi
+    var smartOfflineCacheEnabled: Bool {
+        didSet { Self.defaults.set(smartOfflineCacheEnabled, forKey: Keys.smartOfflineCacheEnabled) }
+    }
+
+    /// Maximum number of tracks maintained by Smart Offline Cache
+    var smartOfflineCacheLimit: Int {
+        didSet { Self.defaults.set(smartOfflineCacheLimit, forKey: Keys.smartOfflineCacheLimit) }
     }
 
     var autoDownloadOnLike: Bool {
@@ -540,7 +554,10 @@ final class SettingsStore {
         static let playerVolume = "settings.playerVolume"
         static let sleepTimerDefaultMinutes = "settings.sleepTimerDefaultMinutes"
         static let sleepTimerFinishCurrentSong = "settings.sleepTimerFinishCurrentSong"
+        static let sleepTimerFadeSeconds = "settings.sleepTimerFadeSeconds"
         static let sleepTimerFadeOut = "settings.sleepTimerFadeOut"
+        static let smartOfflineCacheEnabled = "settings.smartOfflineCacheEnabled"
+        static let smartOfflineCacheLimit = "settings.smartOfflineCacheLimit"
         static let artworkSwipeNavigation = "settings.artworkSwipeNavigation"
         static let hideExplicit = "settings.hideExplicit"
         static let showQuickPicks = "settings.showQuickPicks"
@@ -618,7 +635,10 @@ final class SettingsStore {
         playerVolume = Self.load(Keys.playerVolume, default: 1)
         sleepTimerDefaultMinutes = Self.load(Keys.sleepTimerDefaultMinutes, default: 15)
         sleepTimerFinishCurrentSong = Self.load(Keys.sleepTimerFinishCurrentSong, default: false)
+        sleepTimerFadeSeconds = Self.load(Keys.sleepTimerFadeSeconds, default: 15)
         sleepTimerFadeOut = Self.load(Keys.sleepTimerFadeOut, default: true)
+        smartOfflineCacheEnabled = Self.load(Keys.smartOfflineCacheEnabled, default: false)
+        smartOfflineCacheLimit = Self.load(Keys.smartOfflineCacheLimit, default: 20)
         artworkSwipeNavigation = Self.load(Keys.artworkSwipeNavigation, default: true)
         hideExplicit = Self.load(Keys.hideExplicit, default: false)
         showQuickPicks = Self.load(Keys.showQuickPicks, default: true)
