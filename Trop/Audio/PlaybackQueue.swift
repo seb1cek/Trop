@@ -63,13 +63,14 @@ enum PlaybackQueue {
         SleepTimerController.shared.noteUserInteraction()
         NowPlaying.shared.setQueue([song], startIndex: 0)
         Task { @MainActor in
+            async let radioTask = PersonalizationService.shared.fetchRadio(videoId: song.videoId)
             do {
                 try await PlaybackManager.shared.resolveAndPlay(videoId: song.videoId)
             } catch {
                 log.error("Playback failed: \(error)")
                 return
             }
-            guard let radio = try? await PersonalizationService.shared.fetchRadio(videoId: song.videoId),
+            guard let radio = try? await radioTask,
                   radio.songs.count > 1,
                   NowPlaying.shared.videoId == song.videoId else { return }
             adoptRadio(radio)
