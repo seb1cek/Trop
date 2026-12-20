@@ -1,39 +1,39 @@
 {
-  "name": "Trop",
-  "subtitle": "YouTube Music client for iOS",
-  "description": "A free, open source YouTube Music client for iOS with ad-free playback, synced lyrics, offline downloads, and library sync.",
-  "iconURL": "https://raw.githubusercontent.com/seb1cek/Trop/main/Trop/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
-  "website": "https://github.com/seb1cek/Trop",
-  "tintColor": "#8C0616",
-  "featuredApps": [
-    "com.686udjie.Trop"
-  ],
-  "apps": [
-    {
-      "name": "Trop",
-      "bundleIdentifier": "com.686udjie.Trop",
-      "developerName": "SwiftyMedia",
-      "subtitle": "YouTube Music client for iOS",
-      "localizedDescription": "A free and open source YouTube Music client for iOS, built for an ad-free listening experience.\n\n\u2022 Ad-free streaming for songs and videos, with background playback and lock-screen controls\n\u2022 Synced lyrics from Musixmatch, Netease, Kugou, LRCLIB, and Genius\n\u2022 SponsorBlock \u2014 skips sponsors, intros, outros, and non-music sections\n\u2022 Library sync for playlists, albums, artists, and podcasts\n\u2022 Offline downloads\n\u2022 Equalizer and themes\n\u2022 Discord presence\n\u2022 Queue management and listening history\n\nRequires iOS 26 or later and a YouTube Music account.",
-      "iconURL": "https://raw.githubusercontent.com/seb1cek/Trop/main/Trop/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
-      "tintColor": "#8C0616",
-      "category": "entertainment",
-      "screenshotURLs": [
-        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/1.png",
-        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/2.png",
-        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/3.png"
-      ],
-      "versions": [
-        {
-          "version": "0.0.7",
-          "buildVersion": "6",
-          "date": "2026-12-11T16:37:08Z",
-          "localizedDescription": "## What's Changed\n* Refactor Lyrics Service and View for Improved Caching and Performance by @686udjie in https://github.com/seb1cek/Trop/pull/36\n\n\n**Full Changelog**: https://github.com/seb1cek/Trop/compare/v0.0.6...v0.0.7\n\n[Discord](https://discord.gg/QrMwZAfU97)",
-          "downloadURL": "https://github.com/seb1cek/Trop/releases/download/v0.0.7/Trop.ipa",
-          "size": 36868899,
-          "minOSVersion": "26.0"
-        }
-      ]
-    }
-  ]
+    "name":  "Trop",
+    "subtitle":  "YouTube Music client for iOS",
+    "description":  "A free, open source YouTube Music client for iOS with ad-free playback, synced lyrics, offline downloads, and library sync.",
+    "iconURL":  "https://raw.githubusercontent.com/seb1cek/Trop/main/Trop/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+    "website":  "https://github.com/seb1cek/Trop",
+    "tintColor":  "#8C0616",
+    "featuredApps":  [
+                         "com.686udjie.Trop"
+                     ],
+    "apps":  [
+                 {
+                     "name":  "Trop",
+                     "bundleIdentifier":  "com.686udjie.Trop",
+                     "developerName":  "SwiftyMedia",
+                     "subtitle":  "YouTube Music client for iOS",
+                     "localizedDescription":  "A free and open source YouTube Music client for iOS, built for an ad-free listening experience.\n\n• Ad-free streaming for songs and videos, with background playback and lock-screen controls\n• Synced lyrics from Musixmatch, Netease, Kugou, LRCLIB, and Genius\n• SponsorBlock — skips sponsors, intros, outros, and non-music sections\n• Library sync for playlists, albums, artists, and podcasts\n• Offline downloads\n• Equalizer and themes\n• Discord presence\n• Queue management and listening history\n\nRequires iOS 26 or later and a YouTube Music account.",
+                     "iconURL":  "https://raw.githubusercontent.com/seb1cek/Trop/main/Trop/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+                     "tintColor":  "#8C0616",
+                     "category":  "entertainment",
+                     "screenshotURLs":  [
+                                            "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/1.png",
+                                            "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/2.png",
+                                            "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/3.png"
+                                        ],
+                     "versions":  [
+                                      {
+                                          "version":  "0.0.7",
+                                          "buildVersion":  "1003",
+                                          "date":  "2026-12-20T19:38:10Z",
+                                          "localizedDescription":  "Nightly build #3 (with Discord Social SDK)",
+                                          "downloadURL":  "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
+                                          "size":  40449796,
+                                          "minOSVersion":  "26.0"
+                                      }
+                                  ]
+                 }
+             ]
 }
