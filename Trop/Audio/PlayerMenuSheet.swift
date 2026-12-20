@@ -42,6 +42,82 @@ struct PlayerMenuSheet: View {
                 eqVolumeCard
                 actionGrid
                 MenuCard {
+                    HStack(spacing: 12) {
+                        Menu {
+                            ForEach(AutomixStyle.allCases) { style in
+                                Button {
+                                    settings.automixEnabled = true
+                                    settings.automixStyle = style
+                                } label: {
+                                    Label(style.displayName, systemImage: settings.automixEnabled && settings.automixStyle == style ? "checkmark" : "waveform")
+                                }
+                            }
+                            Divider()
+                            Button(role: .destructive) {
+                                settings.automixEnabled = false
+                            } label: {
+                                Label("Off", systemImage: settings.automixEnabled ? "xmark.circle" : "checkmark")
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "waveform")
+                                    .font(.caption.weight(.semibold))
+                                Text(settings.automixEnabled ? settings.automixStyle.displayName : "Automix Off")
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .padding(.horizontal, 10)
+                            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        Menu {
+                            Button {
+                                settings.equalizerEnabled = false
+                                PlayerController.shared.applyPlaybackSettings()
+                            } label: {
+                                Label("EQ Off", systemImage: settings.equalizerEnabled ? "circle" : "checkmark")
+                            }
+                            Divider()
+                            ForEach(EqualizerPresets.all.prefix(10)) { preset in
+                                Button {
+                                    settings.equalizerEnabled = true
+                                    settings.equalizerPresetID = preset.id
+                                    settings.equalizerGains = preset.gains
+                                    PlayerController.shared.applyPlaybackSettings()
+                                } label: {
+                                    Label(preset.name, systemImage: settings.equalizerEnabled && settings.equalizerPresetID == preset.id ? "checkmark" : "slider.vertical.3")
+                                }
+                            }
+                            Divider()
+                            Button {
+                                settings.audioNormalization.toggle()
+                                PlayerController.shared.applyPlaybackSettings()
+                            } label: {
+                                Label("Normalize Volume", systemImage: settings.audioNormalization ? "checkmark" : "speaker.wave.2")
+                            }
+                        } label: {
+                            let activePreset = EqualizerPresets.all.first(where: { .id == settings.equalizerPresetID })?.name ?? "Custom"
+                            HStack(spacing: 6) {
+                                Image(systemName: "slider.vertical.3")
+                                    .font(.caption.weight(.semibold))
+                                Text(settings.equalizerEnabled ? activePreset : "EQ Off")
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .padding(.horizontal, 10)
+                            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                }
+                MenuCard {
                     viewArtistRow
                     if let albumId = song.firstAlbumBrowseId {
                         MenuDivider()
