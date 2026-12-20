@@ -75,6 +75,7 @@ jobs:
         env:
           FFMPEG_KIT_TAG: ${{ env.FFMPEG_KIT_TAG }}
           CURRENT_PROJECT_VERSION: ${{ github.run_number }}
+          MARKETING_VERSION: 0.0.${{ github.run_number }}
 
 
       - name: Publish nightly release
@@ -124,10 +125,8 @@ jobs:
           import json, os, re
           from pathlib import Path
 
-          pbxproj = Path("Trop.xcodeproj/project.pbxproj").read_text()
-          m = re.search(r"MARKETING_VERSION = ([0-9]+\.[0-9]+\.[0-9]+);", pbxproj)
-          base_ver = m.group(1) if m else "0.0.7"
           build_num = str(int(os.environ["RUN_NUMBER"]))
+          base_ver = f"0.0.{build_num}"
           repo = os.environ["REPO"]
           dl_url = "https" + "://github.com/" + repo + "/releases/download/nightly/Trop.ipa"
 
