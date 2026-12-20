@@ -151,6 +151,11 @@ struct LibraryView: View {
             .searchable(text: $searchText, placement: .toolbar, prompt: Text("Search your library"))
             .searchToolbarBehavior(.minimize)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink(destination: SmartPlaylistsView()) {
+                        Label("Smart Playlists", systemImage: "sparkles.rectangle.stack")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     libraryMenu
                 }
