@@ -139,9 +139,27 @@ struct FullPlayerView: View {
                             Spacer(minLength: isCompact ? 8 : 16)
 
                             if crossfade.isMixing {
-                                AutomixIndicatorBadge(styleName: crossfade.activeMixStyleName)
-                                    .padding(.bottom, 8)
-                                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                                Menu {
+                                    Section("Automix Style") {
+                                        ForEach(AutomixStyle.allCases) { style in
+                                            Button {
+                                                settings.automixEnabled = true
+                                                settings.automixStyle = style
+                                            } label: {
+                                                Label(style.displayName, systemImage: settings.automixEnabled && settings.automixStyle == style ? "checkmark" : "waveform")
+                                            }
+                                        }
+                                    }
+                                    Button(role: .destructive) {
+                                        settings.automixEnabled = false
+                                    } label: {
+                                        Label("Turn Off Automix", systemImage: "xmark.circle")
+                                    }
+                                } label: {
+                                    AutomixIndicatorBadge(styleName: crossfade.activeMixStyleName)
+                                }
+                                .padding(.bottom, 8)
+                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
                             }
 
                             titleAndActionsRow
