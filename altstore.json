@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.12",
-          "buildVersion": "23",
-          "date": "2026-12-20T22:33:51Z",
-          "localizedDescription": "Nightly build #23: Fix LibraryView quickAccessGrid likedSongs route (DetailRoute.autoPlaylist(.likedSongs))",
+          "version": "0.1.16",
+          "buildVersion": "27",
+          "date": "2026-12-20T23:08:10Z",
+          "localizedDescription": "Nightly build #27: Fix SongItem properties and ForEach id in Offline Only Search",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40724219,
+          "size": 40754034,
           "minOSVersion": "26.0"
         }
       ]
