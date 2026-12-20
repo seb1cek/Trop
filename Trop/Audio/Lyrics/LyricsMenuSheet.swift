@@ -153,7 +153,7 @@ struct LyricsMenuSheet: View {
     /// the offset is under a second. Shows "Off" when unset.
     @ViewBuilder
     private var offsetValueLabel: some View {
-        let v = settings.lyricsOffsetSeconds
+        let v = settings.effectiveLyricsOffset(for: np.videoId)
         if v == 0 {
             Text("Off")
                 .foregroundStyle(.secondary)
@@ -202,6 +202,15 @@ struct LyricsMenuSheet: View {
 struct LyricsOffsetSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.settingsStore) private var settings
+    private let np = NowPlaying.shared
+
+    private var currentOffset: Double {
+        settings.effectiveLyricsOffset(for: np.videoId)
+    }
+
+    private func setOffset(_ value: Double) {
+        settings.setLyricsOffset(value, for: np.videoId)
+    }
 
     /// Typed values may exceed the slider range, up to ±9999ms.
     private let typeLimit: Double = 10
@@ -231,9 +240,9 @@ struct LyricsOffsetSheet: View {
                         .font(.title3.weight(.medium))
                         .foregroundStyle(.secondary)
 
-                    if settings.lyricsOffsetSeconds != 0 {
+                    if currentOffset != 0 {
                         Button {
-                            settings.lyricsOffsetSeconds = 0
+                            setOffset(0)
                             textFieldValue = "0"
                         } label: {
                             Image(systemName: "arrow.counterclockwise")
@@ -257,7 +266,7 @@ struct LyricsOffsetSheet: View {
 
                     Slider(
                         value: Binding(
-                            get: { min(sliderRange.upperBound, max(sliderRange.lowerBound, settings.lyricsOffsetSeconds)) },
+                            get: { min(sliderRange.upperBound, max(sliderRange.lowerBound, currentOffset)) },
                             set: { newValue in
                                 apply(newValue)
                             }
@@ -297,7 +306,7 @@ struct LyricsOffsetSheet: View {
         }
         .appSheetChrome([.medium])
         .onAppear {
-            textFieldValue = trimmedDecimalString(settings.lyricsOffsetSeconds)
+            textFieldValue = trimmedDecimalString(currentOffset)
         }
         .onChange(of: textFieldValue) { _, newValue in
             handleTextInput(newValue)
@@ -313,11 +322,11 @@ struct LyricsOffsetSheet: View {
             return
         }
         guard cleaned.isEmpty == false, cleaned != "-", cleaned != "." else {
-            settings.lyricsOffsetSeconds = 0
+            setOffset(0)
             return
         }
         if let value = Double(cleaned) {
-            settings.lyricsOffsetSeconds = min(typeLimit, max(-typeLimit, value))
+            setOffset(min(typeLimit, max(-typeLimit, value)))
         }
     }
 
@@ -340,12 +349,12 @@ struct LyricsOffsetSheet: View {
     }
 
     private func apply(_ value: Double) {
-        settings.lyricsOffsetSeconds = value
+        setOffset(value)
         textFieldValue = trimmedDecimalString(value)
     }
 
     private func bump(_ delta: Double) {
-        let current = settings.lyricsOffsetSeconds
+        let current = currentOffset
         let target = min(sliderRange.upperBound, max(sliderRange.lowerBound, current + delta))
         apply((target * 100).rounded() / 100)
     }
