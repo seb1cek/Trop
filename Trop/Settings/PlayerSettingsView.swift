@@ -41,8 +41,25 @@ struct PlayerSettingsView: View {
             }
 
             Section {
+                SettingsToggleRow(
+                    "Automix (DJ Transition)",
+                    icon: "dial.medium",
+                    isOn: $settings.automixEnabled
+                )
+                if settings.automixEnabled {
+                    SettingsPickerRow(
+                        "Transition Style",
+                        icon: "waveform.path.ecg",
+                        selection: $settings.automixStyle
+                    )
+                    SettingsToggleRow(
+                        "Skip Silent Intros",
+                        icon: "scissors",
+                        isOn: $settings.automixSkipSilence
+                    )
+                }
                 CrossfadeSliderRow(seconds: $settings.crossfadeSeconds)
-                if settings.crossfadeSeconds > 0 {
+                if settings.automixEnabled || settings.crossfadeSeconds > 0 {
                     SettingsToggleRow(
                         "Keep Albums Gapless",
                         icon: "square.stack",
@@ -50,9 +67,9 @@ struct PlayerSettingsView: View {
                     )
                 }
             } header: {
-                Text("Crossfade")
+                Text("Automix & Crossfade")
             } footer: {
-                Text("Fades each song into the next. Keep Albums Gapless skips the fade between songs from one album.")
+                Text("Automix blends songs with DJ-style EQ bass swap or filter sweeps and trims silent intros. Set Crossfade to 0 to use each style's default length.")
             }
 
             Section {
