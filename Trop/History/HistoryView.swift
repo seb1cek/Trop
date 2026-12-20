@@ -76,6 +76,12 @@ struct HistoryScreenView: View {
         .toolbar {
             if isSelecting {
                 SelectionTopBarItems(selection: $selectedEvents, selectableIDs: allEvents, onDone: endSelecting)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(destination: RecapView()) {
+                        Label("Recap", systemImage: "chart.bar.xaxis")
+                    }
+                }
             }
         }
         .songSelectionToolbar(
