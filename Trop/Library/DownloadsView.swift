@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct DownloadsView: View {
     @Environment(SettingsStore.self) private var settings
@@ -12,6 +13,8 @@ struct DownloadsView: View {
     @State private var showMoreSheet = false
     @State private var isSelecting = false
     @State private var selection: Set<String> = []
+    @State private var showFileImporter = false
+    @State private var importMessage: String?
 
     private var selectedSongs: [SongItem] {
         songs.filter { selection.contains($0.videoId) }
@@ -46,7 +49,43 @@ struct DownloadsView: View {
         .toolbar {
             if isSelecting {
                 SelectionTopBarItems(selection: $selection, selectableIDs: tracks.map(\.id), onDone: endSelecting)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showFileImporter = true
+                    } label: {
+                        Image(systemName: "plus.circle")
+                    }
+                    .accessibilityLabel("Import Audio Files")
+                }
             }
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.audio],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                Task {
+                    let count = await downloadManager.importLocalFiles(urls: urls)
+                    if count > 0 {
+                        importMessage = "Imported \(count) track\(count == 1 ? "" : "s"). You can add them to any playlist from the menu."
+                    } else {
+                        importMessage = "Could not import the selected file(s)."
+                    }
+                }
+            case .failure(let error):
+                importMessage = error.localizedDescription
+            }
+        }
+        .alert("Import Audio", isPresented: Binding(
+            get: { importMessage != nil },
+            set: { if !$0 { importMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { importMessage = nil }
+        } message: {
+            Text(importMessage ?? "")
         }
         .songSelectionToolbar(
             isSelecting: isSelecting,
