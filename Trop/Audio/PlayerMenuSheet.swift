@@ -230,39 +230,19 @@ struct PlayerMenuSheet: View {
             )
         }
         .confirmationDialog("Share", isPresented: $showShareDialog, titleVisibility: .visible) {
-            Button("Copy Link") {
+            Button("Copy Universal Link") {
+                var comps = URLComponents()
+                comps.scheme = "https"
+                comps.host = "song.link"
+                comps.path = "/y/\(song.videoId)"
+                UIPasteboard.general.string = comps.url?.absoluteString ?? song.webUrl
+                dismiss()
+            }
+            Button("Copy YouTube Music Link") {
                 UIPasteboard.general.string = song.webUrl
                 dismiss()
             }
-            Button("Copy Universal Link (song.link)") {
-                let target = song.webUrl
-                Task {
-                    let universal = await MusicLinkHandler.fetchUniversalLink(for: target)
-                    UIPasteboard.general.string = universal?.absoluteString ?? target
-                }
-                dismiss()
-            }
-            Button("Share Universal Link") {
-                let target = song.webUrl
-                Task {
-                    let universal = await MusicLinkHandler.fetchUniversalLink(for: target)
-                    let urlToShare = universal ?? URL(string: target)
-                    guard let urlToShare else { return }
-                    await MainActor.run {
-                        let vc = UIActivityViewController(activityItems: [urlToShare], applicationActivities: nil)
-                        if let root = UIApplication.shared.connectedScenes
-                            .compactMap({ $0 as? UIWindowScene })
-                            .flatMap(\.windows)
-                            .first(where: \.isKeyWindow)?.rootViewController {
-                            var top = root
-                            while let presented = top.presentedViewController { top = presented }
-                            top.present(vc, animated: true)
-                        }
-                    }
-                }
-                dismiss()
-            }
-            Button("Share with Other Apps") {
+            Button("Share Song") {
                 shareSong(song, downloadManager: downloadManager, afterDismiss: { dismiss() })
             }
             Button("Cancel", role: .cancel) {}
