@@ -609,7 +609,7 @@ extension PlayerController {
                     let gain = max(-12, min(12, -14 - loudness))
                     filters.append("volume=\(Self.fmt(gain))dB")
                 } else {
-                    filters.append("dynaudnorm=f=150:g=15:p=0.92")
+                    filters.append("dynaudnorm=f=75:g=11:p=0.92")
                 }
             }
             let automixFilter = CrossfadeController.shared.mainAutomixFilter
@@ -718,8 +718,6 @@ extension PlayerController {
         #endif
         // Never use exclusive audio on iOS: route changes (AirPlay/BT) and Automix dual-mpv need shared CoreAudio
         mpv_set_option_string(mpv, "audio-exclusive", "no")
-        // Keep local mpv audio buffer tight so AirPlay 2 / Bluetooth respond faster
-        mpv_set_option_string(mpv, "audio-buffer", "0.1")
 
         mpv_set_option_string(mpv, "keep-open", "no")
         mpv_set_option_string(mpv, "cache", "yes")
