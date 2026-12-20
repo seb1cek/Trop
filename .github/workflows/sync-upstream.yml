@@ -1,0 +1,59 @@
+name: Upstream Sync Check
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-and-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Check upstream commits
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          UPSTREAM_URL="$(gh repo view SwiftyMedia/Trop --json url -q .url).git"
+          git remote add upstream "$UPSTREAM_URL" || true
+          git fetch upstream main
+          AHEAD=$(git rev-list --count HEAD..upstream/main)
+          echo "behind_count=$AHEAD" >> "$GITHUB_OUTPUT"
+          echo "### Upstream Sync Check" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$AHEAD" -eq "0" ]; then
+            echo "Fork is already up to date with SwiftyMedia/Trop." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Found **$AHEAD** new upstream commit(s):" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            git log --oneline -n 20 HEAD..upstream/main >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Prepare upstream-sync branch (never overwrites main)
+        if: steps.check.outputs.behind_count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B upstream-sync main
+          if git merge --no-edit upstream/main; then
+            git push origin upstream-sync --force-with-lease
+            gh pr create --base main --head upstream-sync \
+              --title "Sync upstream SwiftyMedia/Trop" \
+              --body "Automated clean merge from SwiftyMedia/Trop:main. Review before merging to keep custom features (Automix, Recap, caches, deep links)." \
+              --draft || echo "PR already exists or could not be created."
+          else
+            git merge --abort || true
+            echo "Automatic merge has conflicts — main was NOT modified. Review upstream commits in the summary above." >> "$GITHUB_STEP_SUMMARY"
+          fi
