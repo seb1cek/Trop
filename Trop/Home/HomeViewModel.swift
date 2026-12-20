@@ -74,7 +74,20 @@ final class HomeViewModel {
             async let ff: HomeSection = await personalization.buildForgottenFavorites()
             let (qpResult, klResult, ffResult) = await (qp, kl, ff)
             var local: [HomeSection] = []
-            if !qpResult.items.isEmpty { local.append(qpResult) }
+            if !qpResult.items.isEmpty {
+            local.append(qpResult)
+            let warmIds = qpResult.items.compactMap { item -> String? in
+                if case .song(let s) = item { return s.videoId }
+                return nil
+            }.prefix(3)
+            if !warmIds.isEmpty {
+                Task(priority: .utility) {
+                    for vid in warmIds {
+                        _ = try? await PlaybackManager.shared.resolve(videoId: vid)
+                    }
+                }
+            }
+        }
             if !klResult.items.isEmpty { local.append(klResult) }
             if !ffResult.items.isEmpty { local.append(ffResult) }
             self.cachedLocalSections = local
@@ -255,7 +268,20 @@ final class HomeViewModel {
         let (qpResult, klResult, ffResult) = await (qp, kl, ff)
 
         var local: [HomeSection] = []
-        if !qpResult.items.isEmpty { local.append(qpResult) }
+        if !qpResult.items.isEmpty {
+            local.append(qpResult)
+            let warmIds = qpResult.items.compactMap { item -> String? in
+                if case .song(let s) = item { return s.videoId }
+                return nil
+            }.prefix(3)
+            if !warmIds.isEmpty {
+                Task(priority: .utility) {
+                    for vid in warmIds {
+                        _ = try? await PlaybackManager.shared.resolve(videoId: vid)
+                    }
+                }
+            }
+        }
         if !klResult.items.isEmpty { local.append(klResult) }
         if !ffResult.items.isEmpty { local.append(ffResult) }
         cachedLocalSections = local
@@ -449,18 +475,15 @@ final class HomeViewModel {
     }
 }
 
-private final class HomeViewModelCleanup: @unchecked Sendable {
-    var chipTask: Task<Void, Never>?
-    var observers: [NSObjectProtocol] = []
-
+extension HomeViewModel {
     // MARK: - Instant Launch Home Cache
 
-    private static var homeCacheURL: URL? {
+    fileprivate static var homeCacheURL: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
             .appendingPathComponent("trop_home_cache.json")
     }
 
-    private static func saveCachedHomeJSON(_ json: [String: Any]) {
+    fileprivate static func saveCachedHomeJSON(_ json: [String: Any]) {
         guard let url = homeCacheURL,
               JSONSerialization.isValidJSONObject(json),
               let data = try? JSONSerialization.data(withJSONObject: json) else { return }
@@ -469,11 +492,18 @@ private final class HomeViewModelCleanup: @unchecked Sendable {
         }
     }
 
-    private static func loadCachedHomePage() -> HomePage? {
+    fileprivate static func loadCachedHomePage() -> HomePage? {
         guard let url = homeCacheURL,
               let data = try? Data(contentsOf: url),
               let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return nil }
         return YouTubeMusicHomeParser.page(in: json).map(HomePage.init)
     }
+}
+
+private final class HomeViewModelCleanup: @unchecked Sendable {
+    var chipTask: Task<Void, Never>?
+    var observers: [NSObjectProtocol] = []
+
+
 }
