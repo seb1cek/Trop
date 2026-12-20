@@ -61,7 +61,8 @@ enum DiscordActivityBuilder {
             renderedBtn1Label = DiscordDefaults.button1Label
             renderedBtn1Url = "\(DiscordDefaults.youtubeWatchUrl)\(song.videoId)"
             renderedBtn2Label = DiscordDefaults.button2Label
-            renderedBtn2Url = DiscordDefaults.button2Url
+            renderedBtn2Url = DiscordTemplateRenderer.render(
+                template: DiscordDefaults.button2Url, title: songTitle, artist: artistName, album: albumName, songId: song.videoId)
         }
 
         let renderedName: String?
