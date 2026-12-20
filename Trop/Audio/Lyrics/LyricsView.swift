@@ -286,6 +286,7 @@ struct LyricsView<ProgressSlider: View>: View {
                 lineBlur: blurForDistance(abs(index - activeIndex)),
                 startTime: line.startTime,
                 endTime: nextStart,
+                words: line.words,
                 romanizedText: romanized,
                 onTap: {
                     if let t = line.startTime {
@@ -637,6 +638,7 @@ private struct LyricsLineView: View {
     var lineBlur: CGFloat = 0
     var startTime: TimeInterval?
     var endTime: TimeInterval?
+    var words: [LyricWord] = []
     /// Romanized variant rendered under the main line.
     var romanizedText: String?
     let onTap: () -> Void
@@ -646,7 +648,12 @@ private struct LyricsLineView: View {
 
         Button(action: onTap) {
             VStack(alignment: alignment.textAlignment.horizontal, spacing: 5) {
-                if isActive, let startTime {
+                if isActive, !words.isEmpty {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
+                        let current = NowPlaying.shared.currentTime + SettingsStore.shared.lyricsOffsetSeconds
+                        wordSyncedText(words: words, at: current)
+                    }
+                } else if isActive, let startTime {
                     let duration = max(1.2, min(8.0, (endTime ?? (startTime + 4.0)) - startTime))
                     TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
                         let current = NowPlaying.shared.currentTime + SettingsStore.shared.lyricsOffsetSeconds
@@ -677,6 +684,29 @@ private struct LyricsLineView: View {
         .scaleEffect(lineScale, anchor: alignment.textAlignment == .leading ? .leading : alignment.textAlignment == .trailing ? .trailing : .center)
         .animation(.spring(response: 0.42, dampingFraction: 0.84), value: isActive)
         .animation(.easeInOut(duration: 0.25), value: lineBlur)
+    }
+
+    private func wordSyncedText(words: [LyricWord], at current: TimeInterval) -> some View {
+        let baseFont = Font.system(size: fontSize * 1.06, weight: .heavy)
+        let combined = words.enumerated().reduce(Text("")) { partial, entry in
+            let (idx, word) = entry
+            let prefix = idx == 0 ? "" : " "
+            let opacity: Double
+            if current >= word.endTime {
+                opacity = 1.0
+            } else if current <= word.startTime {
+                opacity = 0.30
+            } else {
+                let p = (current - word.startTime) / max(0.05, word.endTime - word.startTime)
+                opacity = 0.30 + 0.70 * max(0, min(1, p))
+            }
+            return partial + Text(prefix + word.text)
+                .font(baseFont)
+                .foregroundColor(.white.opacity(opacity))
+        }
+        return combined
+            .shadow(color: .white.opacity(0.28), radius: 10)
+            .multilineTextAlignment(alignment.multilineTextAlignment)
     }
 
     private func progressiveText(_ content: String, progress: Double) -> some View {
