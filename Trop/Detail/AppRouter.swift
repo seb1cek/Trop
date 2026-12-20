@@ -26,6 +26,7 @@ final class AppRouter: ObservableObject {
     @Published private(set) var activeRoute: DetailRoute?
 
     @Published private(set) var playerExpandToken = 0
+    @Published private(set) var songRecognizerToken = 0
 
     var activePathDepth: Int {
         switch selectedTabIndex {
@@ -48,6 +49,10 @@ final class AppRouter: ObservableObject {
 
     func expandPlayer() {
         playerExpandToken += 1
+    }
+
+    func openSongRecognizer() {
+        songRecognizerToken += 1
     }
 
     func open(_ route: DetailRoute) {
