@@ -190,22 +190,34 @@ final class MusicLinkHandler {
     }
 
     /// Returns a universal song.link URL (opens in Spotify, Apple Music, YT Music, etc.)
+    /// Uses Odesli API when available and falls back to the direct song.link/y/<videoId> short URL.
     static func fetchUniversalLink(for urlString: String) async -> URL? {
         var comps = URLComponents()
         comps.scheme = "https"
         comps.host = "api.song.link"
         comps.path = "/v1-alpha.1/links"
         comps.queryItems = [URLQueryItem(name: "url", value: urlString)]
-        guard let apiURL = comps.url else { return nil }
-        var req = URLRequest(url: apiURL)
-        req.timeoutInterval = 8
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              let http = resp as? HTTPURLResponse,
-              (200...299).contains(http.statusCode),
-              let decoded = try? JSONDecoder().decode(OdesliPayload.self, from: data),
-              let pageUrl = decoded.pageUrl
-        else { return nil }
-        return URL(string: pageUrl)
+        if let apiURL = comps.url {
+            var req = URLRequest(url: apiURL)
+            req.timeoutInterval = 6
+            if let (data, resp) = try? await URLSession.shared.data(for: req),
+               let http = resp as? HTTPURLResponse,
+               (200...299).contains(http.statusCode),
+               let decoded = try? JSONDecoder().decode(OdesliPayload.self, from: data),
+               let pageUrl = decoded.pageUrl,
+               let parsed = URL(string: pageUrl) {
+                return parsed
+            }
+        }
+        if let url = URL(string: urlString),
+           case .song(let videoId) = parseYouTubeURL(url) {
+            var fallback = URLComponents()
+            fallback.scheme = "https"
+            fallback.host = "song.link"
+            fallback.path = "/y/\(videoId)"
+            return fallback.url
+        }
+        return nil
     }
 
     private static func resolveViaOdesli(_ url: URL) async -> ParsedMusicLink? {
