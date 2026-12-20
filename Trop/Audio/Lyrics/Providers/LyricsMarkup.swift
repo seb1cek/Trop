@@ -18,10 +18,14 @@ enum LyricsMarkup {
             guard let attributesRange = Range(match.range(at: 1), in: raw),
                   let textRange = Range(match.range(at: 2), in: raw) else { return nil }
             let attributes = String(raw[attributesRange])
-            let text = stripTags(String(raw[textRange])).decodingHTMLEntities().trimmingCharacters(in: .whitespacesAndNewlines)
+            let inner = String(raw[textRange])
+            let text = stripTags(inner).decodingHTMLEntities().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return nil }
-            let start = attribute("begin", in: attributes).flatMap(parseTime)
-            return LyricLine(text: text, startTime: start)
+            let lineStart = attribute("begin", in: attributes).flatMap(parseTime)
+            let lineEnd = attribute("end", in: attributes).flatMap(parseTime)
+            let words = parseWordSpans(in: inner, fallbackEnd: lineEnd)
+            let start = lineStart ?? words.first?.startTime
+            return LyricLine(text: text, startTime: start, words: words)
         }
         return lines
     }
@@ -62,6 +66,34 @@ enum LyricsMarkup {
             return minutes * 60 + seconds
         default:
             return Double(value)
+        }
+    }
+
+    private static func parseWordSpans(in raw: String, fallbackEnd: TimeInterval?) -> [LyricWord] {
+        let spanPattern = #"(?is)<span\b([^>]*)>(.*?)</span>"#
+        guard let regex = try? NSRegularExpression(pattern: spanPattern) else { return [] }
+        let nsRange = NSRange(raw.startIndex..., in: raw)
+        let matches = regex.matches(in: raw, range: nsRange)
+        guard !matches.isEmpty else { return [] }
+
+        var parsed: [(text: String, start: TimeInterval, end: TimeInterval?)] = []
+        for match in matches {
+            guard let attrRange = Range(match.range(at: 1), in: raw),
+                  let textRange = Range(match.range(at: 2), in: raw) else { continue }
+            let attrs = String(raw[attrRange])
+            let wordText = stripTags(String(raw[textRange])).decodingHTMLEntities()
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !wordText.isEmpty,
+                  let begin = attribute("begin", in: attrs).flatMap(parseTime) else { continue }
+            let end = attribute("end", in: attrs).flatMap(parseTime)
+            parsed.append((wordText, begin, end))
+        }
+        guard !parsed.isEmpty else { return [] }
+
+        return parsed.enumerated().map { idx, item in
+            let nextStart = (idx + 1 < parsed.count) ? parsed[idx + 1].start : nil
+            let computedEnd = item.end ?? nextStart ?? fallbackEnd ?? (item.start + 0.35)
+            return LyricWord(text: item.text, startTime: item.start, endTime: max(item.start + 0.05, computedEnd))
         }
     }
 
