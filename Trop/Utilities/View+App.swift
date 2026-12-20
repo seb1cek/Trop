@@ -124,3 +124,25 @@ private struct DetailZoomSourceModifier: ViewModifier {
         }
     }
 }
+
+
+// MARK: - Bubble song cards (Home / Explore)
+
+extension View {
+    func songBubbleCard(isPlaying: Bool = false, accent: Color = .accentColor) -> some View {
+        self
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(isPlaying ? accent.opacity(0.16) : Color(.secondarySystemGroupedBackground).opacity(0.72))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(
+                        isPlaying ? accent.opacity(0.55) : Color.primary.opacity(0.08),
+                        lineWidth: isPlaying ? 1.2 : 0.8
+                    )
+            }
+    }
+}
