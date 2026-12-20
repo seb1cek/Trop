@@ -12,6 +12,14 @@
 				<string>tropdiscord</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.686udjie.Trop.open</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>trop</string>
+			</array>
+		</dict>
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
