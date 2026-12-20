@@ -522,7 +522,7 @@ final class SettingsStore {
         static let audioNormalization = "settings.audioNormalization"
         static let gaplessPlayback = "settings.gaplessPlayback"
         static let crossfadeSeconds = "settings.crossfadeSeconds"
-        static let crossfadeKeepAlbumsGapless = "settings.crossfadeKeepAlbumsGapless"
+        static let crossfadeKeepAlbumsGapless = "settings.crossfadeKeepAlbumsGapless.v2"
         static let automixEnabled = "settings.automixEnabled"
         static let automixStyle = "settings.automixStyle"
         static let automixSkipSilence = "settings.automixSkipSilence"
@@ -602,7 +602,7 @@ final class SettingsStore {
         audioNormalization = Self.load(Keys.audioNormalization, default: false)
         gaplessPlayback = Self.load(Keys.gaplessPlayback, default: true)
         crossfadeSeconds = min(12, max(0, Self.load(Keys.crossfadeSeconds, default: 0 as Double)))
-        crossfadeKeepAlbumsGapless = Self.load(Keys.crossfadeKeepAlbumsGapless, default: true)
+        crossfadeKeepAlbumsGapless = Self.load(Keys.crossfadeKeepAlbumsGapless, default: false)
         automixEnabled = Self.load(Keys.automixEnabled, default: true)
         automixStyle = Self.loadEnum(Keys.automixStyle, default: .smart)
         automixSkipSilence = Self.load(Keys.automixSkipSilence, default: true)
