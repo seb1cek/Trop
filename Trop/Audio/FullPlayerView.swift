@@ -13,6 +13,7 @@ struct FullPlayerView: View {
     @Environment(SettingsStore.self) private var settings
     private let player = PlayerController.shared
     @Bindable private var np = NowPlaying.shared
+    private var crossfade = CrossfadeController.shared
     @State private var editingProgress: Float = 0
     @State private var isEditingSlider = false
     @State private var collapseOffset: CGFloat = 0
@@ -137,9 +138,16 @@ struct FullPlayerView: View {
 
                             Spacer(minLength: isCompact ? 8 : 16)
 
+                            if crossfade.isMixing {
+                                AutomixIndicatorBadge(styleName: crossfade.activeMixStyleName)
+                                    .padding(.bottom, 8)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                            }
+
                             titleAndActionsRow
                                 .padding(.horizontal, horizontalPadding)
                                 .padding(.bottom, isCompact ? 10 : 14)
+                                .animation(.spring(response: 0.45, dampingFraction: 0.85), value: crossfade.isMixing)
 
                             LyricsEntryRow(
                                 preview: lyricPreview,
@@ -332,6 +340,9 @@ struct FullPlayerView: View {
                 titleFont: .title3.weight(.bold),
                 titleHeight: 28
             )
+            .id(np.videoId ?? "")
+            .transition(.opacity.combined(with: .offset(y: 6)))
+            .animation(.easeInOut(duration: 0.45), value: np.videoId)
             .frame(maxWidth: .infinity, alignment: .leading)
             .matchedGeometryEffect(id: QueueMorphID.title, in: queueMorph, properties: .position, anchor: .leading)
             .layoutPriority(1)
@@ -514,6 +525,8 @@ struct FullPlayerView: View {
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
                 }
+                .id(np.videoId ?? "")
+                .transition(.opacity.combined(with: .scale(scale: 1.03)))
             } else {
                 ZStack {
                     Color.white.opacity(0.1)
@@ -523,6 +536,7 @@ struct FullPlayerView: View {
                 }
             }
         }
+        .animation(.easeInOut(duration: 0.65), value: np.videoId)
     }
 
     private func progressSlider(horizontalPadding: CGFloat) -> some View {
@@ -673,4 +687,28 @@ enum QueueMorphID: Hashable {
 extension Animation {
     /// Spring between Now Playing and the queue
     static let playerQueueMorph = Animation.spring(response: 0.5, dampingFraction: 0.86)
+}
+
+/// Apple Music-style glowing Automix indicator pill shown while two tracks are blending
+private struct AutomixIndicatorBadge: View {
+    let styleName: String?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "waveform")
+                .font(.caption.weight(.bold))
+                .symbolEffect(.variableColor.iterative, isActive: true)
+            Text(styleName.map { "Automix · \($0)" } ?? "Automix")
+                .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(
+            Capsule()
+                .strokeBorder(.white.opacity(0.28), lineWidth: 0.8)
+        )
+        .shadow(color: .white.opacity(0.22), radius: 8, y: 2)
+    }
 }
