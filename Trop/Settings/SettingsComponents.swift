@@ -11,11 +11,21 @@ struct SettingsNavigationRow<Destination: View>: View {
     @Environment(SettingsStore.self) private var settings
     let title: String
     let icon: String
+    let tint: Color?
+    let value: String?
     @ViewBuilder var destination: () -> Destination
 
-    init(_ title: String, icon: String, @ViewBuilder destination: @escaping () -> Destination) {
+    init(
+        _ title: String,
+        icon: String,
+        tint: Color? = nil,
+        value: String? = nil,
+        @ViewBuilder destination: @escaping () -> Destination
+    ) {
         self.title = title
         self.icon = icon
+        self.tint = tint
+        self.value = value
         self.destination = destination
     }
 
@@ -23,7 +33,28 @@ struct SettingsNavigationRow<Destination: View>: View {
         NavigationLink {
             destination()
         } label: {
-            Label(LocalizedStringKey(title), systemImage: icon)
+            HStack(spacing: 12) {
+                if let tint {
+                    Image(systemName: icon)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    Text(LocalizedStringKey(title))
+                        .foregroundStyle(.primary)
+                } else {
+                    Label(LocalizedStringKey(title), systemImage: icon)
+                }
+
+                Spacer(minLength: 8)
+
+                if let value {
+                    Text(value)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
         }
         .tint(settings.accentColor)
     }
@@ -106,16 +137,16 @@ struct SettingsStepperRow: View {
 
     var body: some View {
         Stepper {
-            if let icon {
-                Label(LocalizedStringKey(title), systemImage: icon)
-                    .overlay(alignment: .trailing) {
-                        Text(": \(format(value))")
-                    }
-            } else {
-                HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                if let icon {
+                    Label(LocalizedStringKey(title), systemImage: icon)
+                } else {
                     Text(LocalizedStringKey(title))
-                    Text(": \(format(value))")
                 }
+                Spacer(minLength: 8)
+                Text(format(value))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
         } onIncrement: {
             value = min(value + step, range.upperBound)
