@@ -219,8 +219,8 @@ struct SearchView: View {
         guard !query.isEmpty else { return songs }
         return songs.filter { song in
             song.title.localizedCaseInsensitiveContains(query)
-                || song.displayArtist.localizedCaseInsensitiveContains(query)
-                || (song.album?.name.localizedCaseInsensitiveContains(query) ?? false)
+                || song.artists.map(\.name).joined(separator: ", ").localizedCaseInsensitiveContains(query)
+                || (song.album?.localizedCaseInsensitiveContains(query) ?? false)
         }
     }
 
@@ -253,7 +253,7 @@ struct SearchView: View {
                     .padding(.horizontal, 4)
                     .padding(.bottom, 2)
 
-                    ForEach(matches) { song in
+                    ForEach(matches, id: \.videoId) { song in
                         SongRowView(
                             song: song,
                             onTap: { playOfflineSong(song, in: matches) }
