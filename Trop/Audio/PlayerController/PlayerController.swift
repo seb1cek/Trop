@@ -550,6 +550,13 @@ extension PlayerController {
         return (ok, readback.joined(separator: " "))
     }
 
+    /// Sends a real-time af-command to a named audio filter (used by DJ Automix)
+    func sendAudioFilterCommand(label: String, command: String, arg: String) {
+        _ = withMpv { mpv in
+            ["af-command", label, command, arg].withUnsafeCArg { mpv_command(mpv, $0) }
+        }
+    }
+
     /// Saved volume times the crossfade gain
     func applyPlayerVolume() {
         let vol = SettingsStore.shared.playerVolume
@@ -584,7 +591,7 @@ extension PlayerController {
         let eqEnabled = settings.equalizerEnabled
         let eqGains = settings.equalizerGains
         // Crossfade needs the output kept open between songs
-        let gapless = settings.gaplessPlayback || settings.crossfadeSeconds > 0
+        let gapless = settings.gaplessPlayback || settings.crossfadeSeconds > 0 || settings.automixEnabled
         let norm = settings.audioNormalization
 
         let chain: String = {
@@ -600,6 +607,10 @@ extension PlayerController {
             if norm, let loudness, loudness.isFinite {
                 let gain = max(-12, min(12, -14 - loudness))
                 filters.append("volume=\(Self.fmt(gain))dB")
+            }
+            let automixFilter = CrossfadeController.shared.mainAutomixFilter
+            if !automixFilter.isEmpty {
+                filters.append(automixFilter)
             }
             return filters.joined(separator: ",")
         }()
