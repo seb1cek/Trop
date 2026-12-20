@@ -8,10 +8,12 @@
 import Combine
 import Foundation
 import Libmpv
+import Observation
 
 /// Crossfades and DJ-automixes songs: a second, audio-only mpv player (the "tail") plays the outgoing song's end
 /// while the main player starts the next; neither closes its audio output, as that deactivates the shared session
 @MainActor
+@Observable
 final class CrossfadeController {
     static let shared = CrossfadeController()
 
@@ -27,6 +29,9 @@ final class CrossfadeController {
     var mainVolumeFactor: Double { Self.volumeFactor(forGain: mainGain) }
     /// Temporary mpv audio filter applied to the incoming track during DJ Automix transitions
     private(set) var mainAutomixFilter: String = ""
+    /// Published UI state for the Apple Music-style Automix indicator
+    private(set) var isMixing: Bool = false
+    private(set) var activeMixStyleName: String? = nil
 
     private struct Plan {
         let videoId: String
@@ -309,10 +314,22 @@ final class CrossfadeController {
         }
         let fade = min(plan.fade, plan.end - position)
 
-        // Silence the main player first so the old song never plays twice
+        // Start the primed tail FIRST so its audio output is live before muting main (eliminates ~0.3s dead-air gap)
+        tail.start(at: position, volume: Self.mpvVolume(gain: 1))
+        let handoffToken = prime.token
+        triggerTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(65))
+            guard !Task.isCancelled, let self else { return }
+            guard case .primed(let currentPrime) = self.phase, currentPrime.token == handoffToken else { return }
+            self.completeTriggerHandoff(plan: plan, fade: fade)
+        }
+    }
+
+    private func completeTriggerHandoff(plan: Plan, fade: TimeInterval) {
+        triggerTask = nil
+        let player = PlayerController.shared
         mainGain = 0
         player.applyPlayerVolume()
-        tail.start(at: position, volume: Self.mpvVolume(gain: 1))
 
         // Arm incoming DJ Automix filters (silence trimmer / bass-swap) before loading the next song
         let nextFilter = Self.incomingFilterChain(
@@ -336,6 +353,8 @@ final class CrossfadeController {
         }
         let modeLabel = plan.automixStyle?.rawValue ?? "crossfade"
         Log.crossfade.info("Mixing (\(modeLabel)) \(plan.videoId) → \(incomingId) over \(String(format: "%.1f", fade))s")
+        isMixing = true
+        activeMixStyleName = plan.automixStyle?.displayName
         phase = .fading(Fade(
             incomingId: incomingId,
             end: plan.end,
@@ -474,6 +493,8 @@ final class CrossfadeController {
         rampTimer?.invalidate()
         rampTimer = nil
         tail.pause()
+        isMixing = false
+        activeMixStyleName = nil
         phase = .idle
         clearAutomixFilterIfNeeded()
         if mainGain != 1 {
@@ -578,7 +599,7 @@ private final class CrossfadeTail: @unchecked Sendable {
             mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &vol)
             var current = Double(0)
             mpv_get_property(mpv, "time-pos", MPV_FORMAT_DOUBLE, &current)
-            if abs(current - position) > 0.03 {
+            if abs(current - position) > 0.12 {
                 let args = ["seek", String(format: "%.3f", position), "absolute+exact"]
                 _ = args.withUnsafeCArg { mpv_command(mpv, $0) }
             }
