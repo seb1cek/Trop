@@ -118,7 +118,7 @@ struct LyricsView<ProgressSlider: View>: View {
             GeometryReader { geo in
                 ScrollViewReader { proxy in
                     ScrollView {
-                        VStack(alignment: settings.lyricsAlignment.textAlignment.horizontal, spacing: 18) {
+                        VStack(alignment: settings.lyricsAlignment.textAlignment.horizontal, spacing: 24) {
                             Spacer().frame(height: 20)
 
                             if let provider = LyricsState.shared.providerName {
@@ -139,6 +139,18 @@ struct LyricsView<ProgressSlider: View>: View {
                         .padding(.vertical, 8)
                     }
                     .scrollIndicators(.hidden)
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.0),
+                                .init(color: .black, location: 0.08),
+                                .init(color: .black, location: 0.88),
+                                .init(color: .clear, location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
                     .onScrollPhaseChange { _, newPhase in
                         if newPhase == .tracking || newPhase == .interacting {
                             pauseAutoScroll()
@@ -225,19 +237,31 @@ struct LyricsView<ProgressSlider: View>: View {
     // MARK: - Distance-based Opacity & Scale
 
     private func opacityForDistance(_ distance: Int) -> Double {
+        if userHasScrolled { return distance == 0 ? 1 : 0.78 }
         switch distance {
         case 0: return 1
-        case 1: return 0.7
-        case 2: return 0.55
-        default: return 0.4
+        case 1: return 0.56
+        case 2: return 0.34
+        default: return 0.22
         }
     }
 
     private func scaleForDistance(_ distance: Int) -> CGFloat {
+        if userHasScrolled { return 1 }
         switch distance {
-        case 0: return 1
-        case 1: return 0.97
-        default: return 0.94
+        case 0: return 1.04
+        case 1: return 0.95
+        default: return 0.91
+        }
+    }
+
+    private func blurForDistance(_ distance: Int) -> CGFloat {
+        if userHasScrolled { return 0 }
+        switch distance {
+        case 0: return 0
+        case 1: return 1.1
+        case 2: return 2.2
+        default: return 3.6
         }
     }
 
@@ -256,11 +280,13 @@ struct LyricsView<ProgressSlider: View>: View {
                 isActive: index == activeIndex,
                 alignment: settings.lyricsAlignment,
                 fontSize: settings.lyricsFontSize,
-                lineOpacity: index == activeIndex ? 1 : opacityForDistance(abs(index - activeIndex)),
-                lineScale: index == activeIndex ? 1 : scaleForDistance(abs(index - activeIndex)),
+                lineOpacity: opacityForDistance(abs(index - activeIndex)),
+                lineScale: scaleForDistance(abs(index - activeIndex)),
+                lineBlur: blurForDistance(abs(index - activeIndex)),
                 romanizedText: romanized,
                 onTap: {
                     if let t = line.startTime {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         player.seek(to: t)
                         np.currentTime = t
                         resumeAutoScroll()
@@ -605,6 +631,7 @@ private struct LyricsLineView: View {
     let fontSize: Double
     var lineOpacity: Double = 1
     var lineScale: CGFloat = 1
+    var lineBlur: CGFloat = 0
     /// Romanized variant rendered under the main line.
     var romanizedText: String?
     let onTap: () -> Void
@@ -613,16 +640,17 @@ private struct LyricsLineView: View {
         let textToDisplay = text.isEmpty ? "\u{266A}" : text
 
         Button(action: onTap) {
-            VStack(alignment: alignment.textAlignment.horizontal, spacing: 4) {
+            VStack(alignment: alignment.textAlignment.horizontal, spacing: 5) {
                 Text(textToDisplay)
-                    .font(.system(size: fontSize, weight: isActive ? .bold : .semibold))
+                    .font(.system(size: isActive ? fontSize * 1.06 : fontSize, weight: isActive ? .heavy : .semibold))
                     .foregroundStyle(.white)
+                    .shadow(color: .white.opacity(isActive ? 0.36 : 0), radius: isActive ? 14 : 0)
                     .multilineTextAlignment(alignment.multilineTextAlignment)
 
                 if let romanizedText, !romanizedText.isEmpty {
                     Text(romanizedText)
                         .font(.system(size: max(12, fontSize * 0.55), weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.65))
+                        .foregroundStyle(Color.white.opacity(isActive ? 0.8 : 0.55))
                         .multilineTextAlignment(alignment.multilineTextAlignment)
                 }
             }
@@ -632,7 +660,9 @@ private struct LyricsLineView: View {
         }
         .buttonStyle(.plain)
         .opacity(lineOpacity)
+        .blur(radius: lineBlur)
         .scaleEffect(lineScale, anchor: alignment.textAlignment == .leading ? .leading : alignment.textAlignment == .trailing ? .trailing : .center)
-        .animation(.easeInOut(duration: 0.3), value: isActive)
+        .animation(.spring(response: 0.42, dampingFraction: 0.84), value: isActive)
+        .animation(.easeInOut(duration: 0.25), value: lineBlur)
     }
 }
