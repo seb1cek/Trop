@@ -810,7 +810,7 @@ extension NowPlaying {
         PlayerController.shared.updateNowPlayingArtwork()
 
         if allowITunesUpgrade,
-           settings.hdSquareArtworkFallback,
+           SettingsStore.shared.hdSquareArtworkFallback,
            !videoId.hasPrefix("local_"),
            image.size.width > 0,
            image.size.height > 0 {
