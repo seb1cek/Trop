@@ -56,9 +56,9 @@ struct PlayerSettingsView: View {
                         "Skip Silent Intros",
                         icon: "scissors",
                         isOn: $settings.automixSkipSilence
-                SettingsToggleRow("Queue Guard", icon: "lock.shield", isOn: $settings.queueGuardEnabled)
                     )
                 }
+                SettingsToggleRow("Queue Guard", icon: "lock.shield", isOn: $settings.queueGuardEnabled)
                 CrossfadeSliderRow(seconds: $settings.crossfadeSeconds)
                 if settings.automixEnabled || settings.crossfadeSeconds > 0 {
                     SettingsToggleRow(
