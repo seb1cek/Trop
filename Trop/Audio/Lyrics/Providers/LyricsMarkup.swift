@@ -70,7 +70,7 @@ enum LyricsMarkup {
     }
 
     private static func parseWordSpans(in raw: String, fallbackEnd: TimeInterval?) -> [LyricWord] {
-        let spanPattern = #"(?is)<span\b([^>]*)>(.*?)</span>"#
+        let spanPattern = #"(?is)<span\b([^>]*)>((?:(?!<span\b).)*?)</span>"#
         guard let regex = try? NSRegularExpression(pattern: spanPattern) else { return [] }
         let nsRange = NSRange(raw.startIndex..., in: raw)
         let matches = regex.matches(in: raw, range: nsRange)
