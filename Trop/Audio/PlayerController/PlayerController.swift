@@ -118,6 +118,8 @@ final class PlayerController {
     var pendingResumeAt: TimeInterval = 0
     /// Where casting ended, so the next load starts there paused
     var castHandBackAt: TimeInterval?
+    /// One-shot start offset used when resuming a track restored from the previous session.
+    var restoreResumeAt: TimeInterval?
     var nowPlayingInfo = [String: Any]()
     private var pendingSeek: (target: TimeInterval, deadline: Date)?
     private var lastPublishedProgress: PublishedProgress?
@@ -332,7 +334,11 @@ extension PlayerController {
         setVideoCrop(.none)
 
         pendingVideoId = videoId
-        let loadStart = handBackAt.map { Int($0) } ?? (skipStart > 0 ? Int(skipStart.rounded(.up)) : 0)
+        let resumeAt = restoreResumeAt
+        restoreResumeAt = nil
+        let loadStart = handBackAt.map { Int($0) }
+            ?? resumeAt.map { Int($0) }
+            ?? (skipStart > 0 ? Int(skipStart.rounded(.up)) : 0)
         var fileOptions: [String] = []
         if loadStart > 0 { fileOptions.append("start=\(loadStart)") }
         // Video mode carrying over with the next video already resolved:
@@ -378,6 +384,12 @@ extension PlayerController {
     }
 
     func seek(to time: TimeInterval, isUserAction: Bool = true) {
+        if currentVideoId == nil, pendingVideoId == nil, NowPlaying.shared.videoId != nil {
+            NowPlaying.shared.currentTime = time
+            NowPlaying.shared.pendingRestoreSeek = time
+            NowPlaying.shared.persistPlaybackPosition(force: true)
+            return
+        }
         // Only user seeks cancel a sleep fade. Automatic seeks (SponsorBlock,
         // resume offsets) must not abort the timer mid-fade.
         if isUserAction {
@@ -399,7 +411,14 @@ extension PlayerController {
 
     func setPaused(_ paused: Bool) {
         SleepTimerController.shared.noteUserInteraction()
-        if paused { CrossfadeController.shared.cancelFade(reason: "pause") }
+        if !paused, currentVideoId == nil, pendingVideoId == nil, NowPlaying.shared.videoId != nil {
+            NowPlaying.shared.resumeRestoredTrack()
+            return
+        }
+        if paused {
+            CrossfadeController.shared.cancelFade(reason: "pause")
+            NowPlaying.shared.persistPlaybackPosition(force: true)
+        }
         desiredPlaying = !paused
         let currentlyPaused = playState.value != .playing
         if CastController.shared.isCasting {
