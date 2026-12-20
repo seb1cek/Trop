@@ -492,6 +492,88 @@ extension DownloadManager {
         await register(entity)
     }
 
+    /// Imports user-selected local audio files (MP3, M4A, FLAC, WAV, AAC, OPUS) into Downloads
+    /// so they play offline and can be added to regular playlists alongside online songs.
+    func importLocalFiles(urls: [URL]) async -> Int {
+        ensureDirectory()
+        var imported = 0
+        for sourceURL in urls {
+            let needsStop = sourceURL.startAccessingSecurityScopedResource()
+            defer {
+                if needsStop { sourceURL.stopAccessingSecurityScopedResource() }
+            }
+            let ext = sourceURL.pathExtension.isEmpty ? "m4a" : sourceURL.pathExtension.lowercased()
+            let shortId = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(11))
+            let videoId = "local_\(shortId)"
+            let fallbackTitle = sourceURL.deletingPathExtension().lastPathComponent
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeStem = sanitizeFilename(fallbackTitle.isEmpty ? "Imported Audio" : fallbackTitle)
+            let destURL = downloadsDir.appendingPathComponent("\(safeStem) [\(videoId)].\(ext)")
+            do {
+                if fileManager.fileExists(atPath: destURL.path) {
+                    try fileManager.removeItem(at: destURL)
+                }
+                try fileManager.copyItem(at: sourceURL, to: destURL)
+
+                let asset = AVURLAsset(url: destURL)
+                let durationTime = try? await asset.load(.duration)
+                let durationSec: Int? = {
+                    guard let d = durationTime, d.isNumeric, d.seconds.isFinite, d.seconds > 0 else { return nil }
+                    return Int(d.seconds.rounded())
+                }()
+
+                var title = fallbackTitle.isEmpty ? "Imported Audio" : fallbackTitle
+                var artist = "Local File"
+                var thumbnailUrl: String?
+
+                if let metadata = try? await asset.load(.commonMetadata) {
+                    for item in metadata {
+                        guard let key = item.commonKey else { continue }
+                        switch key {
+                        case .commonKeyTitle:
+                            if let value = try? await item.load(.stringValue),
+                               !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                title = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                        case .commonKeyArtist:
+                            if let value = try? await item.load(.stringValue),
+                               !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                artist = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                        case .commonKeyArtwork:
+                            if thumbnailUrl == nil,
+                               let data = try? await item.load(.dataValue),
+                               let image = UIImage(data: data),
+                               let jpeg = image.jpegData(compressionQuality: 0.85) {
+                                let coverURL = downloadsDir.appendingPathComponent("\(videoId).jpg")
+                                if (try? jpeg.write(to: coverURL, options: .atomic)) != nil {
+                                    thumbnailUrl = coverURL.absoluteString
+                                }
+                            }
+                        default:
+                            break
+                        }
+                    }
+                }
+
+                let entity = DownloadedTrackEntity(
+                    id: videoId,
+                    title: title,
+                    artist: artist,
+                    duration: durationSec,
+                    thumbnailUrl: thumbnailUrl,
+                    localPath: storedPath(for: destURL),
+                    downloadedAt: Date()
+                )
+                await register(entity)
+                imported += 1
+            } catch {
+                Log.downloadManager.error("Failed to import local file \(sourceURL.lastPathComponent): \(error.localizedDescription)")
+            }
+        }
+        return imported
+    }
+
     private func register(_ entity: DownloadedTrackEntity) async {
         tracksById[entity.id] = entity
         apply(tracksById)
