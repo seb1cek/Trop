@@ -179,12 +179,50 @@ final class NowPlaying {
         }
         let prefix = queueIndex > 0 ? Array(queueSongs[0..<queueIndex]) : []
         let current = queueSongs[queueIndex]
-        var rest = queueIndex + 1 < queueSongs.count ? Array(queueSongs[(queueIndex + 1)...]) : []
-        rest.shuffle()
+        let upcoming = queueIndex + 1 < queueSongs.count ? Array(queueSongs[(queueIndex + 1)...]) : []
+        let rest = Self.smartShuffled(upcoming, avoidingArtist: current.artists.first?.name)
         queueSongs = prefix + [current] + rest
         queueIndex = prefix.count
         isShuffleOn = true
         persistQueueState()
+    }
+
+    /// Shuffles songs while spreading tracks from the same lead artist apart.
+    static func smartShuffled(_ songs: [SongItem], avoidingArtist initialAvoid: String? = nil) -> [SongItem] {
+        guard songs.count > 2 else { return songs.shuffled() }
+        func key(for song: SongItem) -> String {
+            (song.artists.first?.name ?? song.videoId)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+        }
+        var buckets: [String: [SongItem]] = [:]
+        for song in songs.shuffled() {
+            buckets[key(for: song), default: []].append(song)
+        }
+        var result: [SongItem] = []
+        result.reserveCapacity(songs.count)
+        var lastArtist = initialAvoid?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        while !buckets.isEmpty {
+            let candidates = buckets.keys.filter { $0 != lastArtist }
+            let pool = candidates.isEmpty ? Array(buckets.keys) : candidates
+            // Bias toward larger artist buckets so tracks stay evenly spread.
+            guard let pickedKey = pool.max(by: {
+                let a = buckets[$0]?.count ?? 0
+                let b = buckets[$1]?.count ?? 0
+                if a != b { return a < b }
+                return Bool.random()
+            }), var group = buckets[pickedKey], !group.isEmpty else { break }
+            let nextSong = group.removeLast()
+            if group.isEmpty {
+                buckets.removeValue(forKey: pickedKey)
+            } else {
+                buckets[pickedKey] = group
+            }
+            result.append(nextSong)
+            lastArtist = pickedKey
+        }
+        return result
     }
 
     /// Restore the original (unshuffled) queue order.
