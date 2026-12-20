@@ -223,13 +223,13 @@ final class CrossfadeController {
         switch automixStyle {
         case .club:
             // Starts transparent (0 dB), smoothly ducks sub-bass via af-command during the swap
-            parts.append("@automix_out:lavfi=[bass=g=0:f=115:w=0.65]")
+            parts.append("@automix_out:bass=g=0:f=115:w=0.65")
         case .smooth:
             // Starts open (18 kHz), sweeps down to warm low-pass during fade-out
-            parts.append("@automix_out:lavfi=[lowpass=f=18000:p=2]")
+            parts.append("@automix_out:lowpass=f=18000:p=2")
         case .echoOut:
             // Lush DJ echo tail as the outgoing song fades out
-            parts.append("@automix_out:lavfi=[aecho=0.8:0.75:360|720:0.32|0.18]")
+            parts.append("@automix_out:aecho=0.8:0.75:360|720:0.32|0.18")
         case .tapeStop, .quick, .smart, nil:
             break
         }
@@ -239,11 +239,11 @@ final class CrossfadeController {
     private static func incomingFilterChain(automixStyle: AutomixStyle?, skipSilence: Bool) -> String {
         var parts: [String] = []
         if skipSilence {
-            parts.append("lavfi=[silenceremove=start_periods=1:start_duration=0.05:start_threshold=-40dB]")
+            parts.append("silenceremove=start_periods=1:start_duration=0.05:start_threshold=-40dB")
         }
         if automixStyle == .club {
             // Starts with tucked sub-bass (-9 dB) and rises cleanly to 0 dB at the midpoint swap
-            parts.append("@automix_in:lavfi=[bass=g=-9:f=115:w=0.65]")
+            parts.append("@automix_in:bass=g=-9:f=115:w=0.65")
         }
         return parts.joined(separator: ",")
     }
