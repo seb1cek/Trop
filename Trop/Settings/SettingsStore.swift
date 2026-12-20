@@ -274,6 +274,32 @@ final class SettingsStore {
         didSet { Self.defaults.set(lyricsOffsetSeconds, forKey: Keys.lyricsOffsetSeconds) }
     }
 
+    /// Optional per-track lyric timing overrides keyed by videoId.
+    var perSongLyricsOffsets: [String: Double] {
+        didSet { Self.defaults.set(perSongLyricsOffsets, forKey: Keys.perSongLyricsOffsets) }
+    }
+
+    func effectiveLyricsOffset(for videoId: String?) -> Double {
+        if let videoId, let override = perSongLyricsOffsets[videoId] {
+            return override
+        }
+        return lyricsOffsetSeconds
+    }
+
+    func setLyricsOffset(_ offset: Double, for videoId: String?) {
+        guard let videoId, !videoId.isEmpty else {
+            lyricsOffsetSeconds = offset
+            return
+        }
+        var updated = perSongLyricsOffsets
+        if offset == 0 {
+            updated.removeValue(forKey: videoId)
+        } else {
+            updated[videoId] = offset
+        }
+        perSongLyricsOffsets = updated
+    }
+
     /// Shows a progress ring during long instrumental gaps in synced lyrics.
     var showIntervalIndicator: Bool {
         didSet { Self.defaults.set(showIntervalIndicator, forKey: Keys.showIntervalIndicator) }
@@ -532,6 +558,7 @@ final class SettingsStore {
         static let lyricsFontSize = "settings.lyricsFontSize"
         static let lyricsAlignment = "settings.lyricsAlignment"
         static let lyricsOffsetSeconds = "settings.lyricsOffsetSeconds"
+        static let perSongLyricsOffsets = "settings.perSongLyricsOffsets"
         static let showIntervalIndicator = "settings.showIntervalIndicator"
         static let romanizeCurrentTrack = "settings.romanizeCurrentTrack"
         static let equalizerEnabled = "settings.equalizerEnabled"
@@ -612,6 +639,7 @@ final class SettingsStore {
         lyricsFontSize = Self.load(Keys.lyricsFontSize, default: 17)
         lyricsAlignment = Self.loadEnum(Keys.lyricsAlignment, default: .center)
         lyricsOffsetSeconds = Self.load(Keys.lyricsOffsetSeconds, default: 0)
+        perSongLyricsOffsets = (Self.defaults.dictionary(forKey: Keys.perSongLyricsOffsets) as? [String: Double]) ?? [:]
         showIntervalIndicator = Self.load(Keys.showIntervalIndicator, default: true)
         romanizeCurrentTrack = Self.load(Keys.romanizeCurrentTrack, default: true)
         equalizerEnabled = Self.load(Keys.equalizerEnabled, default: false)
