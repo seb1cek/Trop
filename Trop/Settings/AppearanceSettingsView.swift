@@ -36,7 +36,9 @@ struct AppearanceSettingsView: View {
                 LazyVGrid(columns: columns, spacing: 14) {
                     ForEach(AccentPreset.all) { preset in
                         Button {
-                            settings.accentName = preset.name
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                settings.accentName = preset.name
+                            }
                         } label: {
                             ZStack {
                                 Circle()
@@ -73,9 +75,12 @@ struct AppearanceSettingsView: View {
             Section {
                 SettingsPickerRow("Lyrics Alignment", icon: settings.lyricsAlignment.iconName, selection: $settings.lyricsAlignment)
                 Stepper(value: $settings.lyricsFontSize, in: 12...28) {
-                    HStack(spacing: 0) {
+                    HStack(spacing: 8) {
                         Label("Lyrics Font Size", systemImage: "textformat.size")
-                        Text(": \(Int(settings.lyricsFontSize))")
+                        Spacer(minLength: 8)
+                        Text("\(Int(settings.lyricsFontSize)) pt")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
                     }
                 }
             } header: {
@@ -94,7 +99,6 @@ struct AppearanceSettingsView: View {
                 Text("General")
             }
         }
-        .id(settings.accentName)
         .tint(settings.accentColor)
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
