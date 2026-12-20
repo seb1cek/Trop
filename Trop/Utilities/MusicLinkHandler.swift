@@ -24,6 +24,9 @@ final class MusicLinkHandler {
 
         let targetURL: URL
         if incomingURL.scheme?.lowercased() == "trop" {
+            if Self.handleActionScheme(incomingURL) {
+                return
+            }
             if let wrapped = Self.wrappedURL(from: incomingURL) {
                 targetURL = wrapped
             } else if let direct = Self.parseTropScheme(incomingURL) {
@@ -73,6 +76,42 @@ final class MusicLinkHandler {
             .first(where: { $0.name == "url" })?
             .value
             .flatMap(URL.init(string:))
+    }
+
+    private static func handleActionScheme(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        switch host {
+        case "shazam", "recognize":
+            AppRouter.shared.openSongRecognizer()
+            return true
+        case "playpause", "toggle":
+            PlayerController.shared.togglePlayPause()
+            return true
+        case "next":
+            NowPlaying.shared.playNext()
+            return true
+        case "previous", "prev":
+            NowPlaying.shared.playPrevious()
+            return true
+        case "shuffle":
+            NowPlaying.shared.shuffleQueue()
+            return true
+        case "automix":
+            SettingsStore.shared.automixEnabled.toggle()
+            PlayerController.shared.applyPlaybackSettings()
+            return true
+        case "sleep":
+            let minutes = items.first(where: { $0.name == "minutes" })?.value.flatMap(Int.init) ?? 30
+            if minutes <= 0 {
+                SleepTimerController.shared.turnOff()
+            } else {
+                SleepTimerController.shared.start(minutes: minutes)
+            }
+            return true
+        default:
+            return false
+        }
     }
 
     private static func parseTropScheme(_ url: URL) -> ParsedMusicLink? {
