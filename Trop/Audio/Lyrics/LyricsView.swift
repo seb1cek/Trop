@@ -275,6 +275,7 @@ struct LyricsView<ProgressSlider: View>: View {
         let romanized = romanization(for: index)
 
         return VStack(spacing: 0) {
+            let nextStart: TimeInterval? = (index + 1 < lines.count) ? lines[index + 1].startTime : (np.duration > 0 ? np.duration : nil)
             LyricsLineView(
                 text: line.text,
                 isActive: index == activeIndex,
@@ -283,6 +284,8 @@ struct LyricsView<ProgressSlider: View>: View {
                 lineOpacity: opacityForDistance(abs(index - activeIndex)),
                 lineScale: scaleForDistance(abs(index - activeIndex)),
                 lineBlur: blurForDistance(abs(index - activeIndex)),
+                startTime: line.startTime,
+                endTime: nextStart,
                 romanizedText: romanized,
                 onTap: {
                     if let t = line.startTime {
@@ -632,6 +635,8 @@ private struct LyricsLineView: View {
     var lineOpacity: Double = 1
     var lineScale: CGFloat = 1
     var lineBlur: CGFloat = 0
+    var startTime: TimeInterval?
+    var endTime: TimeInterval?
     /// Romanized variant rendered under the main line.
     var romanizedText: String?
     let onTap: () -> Void
@@ -641,11 +646,19 @@ private struct LyricsLineView: View {
 
         Button(action: onTap) {
             VStack(alignment: alignment.textAlignment.horizontal, spacing: 5) {
-                Text(textToDisplay)
-                    .font(.system(size: isActive ? fontSize * 1.06 : fontSize, weight: isActive ? .heavy : .semibold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .white.opacity(isActive ? 0.36 : 0), radius: isActive ? 14 : 0)
-                    .multilineTextAlignment(alignment.multilineTextAlignment)
+                if isActive, let startTime {
+                    let duration = max(1.2, min(8.0, (endTime ?? (startTime + 4.0)) - startTime))
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { _ in
+                        let current = NowPlaying.shared.currentTime + SettingsStore.shared.lyricsOffsetSeconds
+                        let progress = max(0, min(1, (current - startTime) / duration))
+                        progressiveText(textToDisplay, progress: progress)
+                    }
+                } else {
+                    Text(textToDisplay)
+                        .font(.system(size: fontSize, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(alignment.multilineTextAlignment)
+                }
 
                 if let romanizedText, !romanizedText.isEmpty {
                     Text(romanizedText)
@@ -664,5 +677,35 @@ private struct LyricsLineView: View {
         .scaleEffect(lineScale, anchor: alignment.textAlignment == .leading ? .leading : alignment.textAlignment == .trailing ? .trailing : .center)
         .animation(.spring(response: 0.42, dampingFraction: 0.84), value: isActive)
         .animation(.easeInOut(duration: 0.25), value: lineBlur)
+    }
+
+    private func progressiveText(_ content: String, progress: Double) -> some View {
+        let edge = 0.14
+        let lead = max(0, min(1, progress))
+        let tail = max(0, lead - edge)
+        let baseFont = Font.system(size: fontSize * 1.06, weight: .heavy)
+        return Text(content)
+            .font(baseFont)
+            .foregroundStyle(.white.opacity(0.32))
+            .multilineTextAlignment(alignment.multilineTextAlignment)
+            .overlay {
+                Text(content)
+                    .font(baseFont)
+                    .foregroundStyle(.white)
+                    .shadow(color: .white.opacity(0.38), radius: 14)
+                    .multilineTextAlignment(alignment.multilineTextAlignment)
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black, location: tail),
+                                .init(color: .black.opacity(lead >= 0.99 ? 1 : 0.0), location: min(1, lead + 0.02)),
+                                .init(color: .clear, location: 1)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+            }
     }
 }
