@@ -669,7 +669,7 @@ final class SettingsStore {
         songPitch = min(12, max(-12, Self.load(Keys.songPitch, default: 0)))
         songSpeedPitchLinked = Self.load(Keys.songSpeedPitchLinked, default: false)
         autoplaySimilar = Self.load(Keys.autoplaySimilar, default: true)
-        persistQueue = Self.load(Keys.persistQueue, default: false)
+        persistQueue = Self.load(Keys.persistQueue, default: true)
         lastRadioStyle = Self.loadEnum(Keys.lastRadioStyle, default: .similar)
         lastRadioLimit = Self.load(Keys.lastRadioLimit, default: 25)
         lastRadioAllowExplicit = Self.load(Keys.lastRadioAllowExplicit, default: true)
