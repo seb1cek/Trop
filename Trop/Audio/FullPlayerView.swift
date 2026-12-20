@@ -13,7 +13,7 @@ struct FullPlayerView: View {
     @Environment(SettingsStore.self) private var settings
     private let player = PlayerController.shared
     @Bindable private var np = NowPlaying.shared
-    private var crossfade = CrossfadeController.shared
+    private var crossfade: CrossfadeController { CrossfadeController.shared }
     @State private var editingProgress: Float = 0
     @State private var isEditingSlider = false
     @State private var collapseOffset: CGFloat = 0
