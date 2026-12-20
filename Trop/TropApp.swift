@@ -27,6 +27,7 @@ struct TropApp: App {
         Task { @MainActor in DiscordIntegration.shared.start() }
         Task(priority: .utility) { await LyricsService.shared.pruneStored() }
         Task { @MainActor in await BlockList.shared.load() }
+        Task { @MainActor in SmartOfflineCache.shared.syncOnLaunchIfEnabled() }
         // Warm up the PoToken WebView early so the first song doesn't wait on it
         Task(priority: .utility) {
             try? await Task.sleep(for: .seconds(1))
