@@ -105,8 +105,11 @@ struct LibraryView: View {
             shown.songs = songMatches
         }
         if includes(.playlists) {
-            shown.autoPlaylists = autoPlaylists.filter {
-                matches(String(localized: String.LocalizationValue($0.title))) || matches($0.title)
+            shown.autoPlaylists = autoPlaylists.filter { info in
+                if selectedFilter == nil && query.isEmpty && (info.id == "liked" || info.id == "downloads") {
+                    return false
+                }
+                return matches(String(localized: String.LocalizationValue(info.title))) || matches(info.title)
             }
             if query.isEmpty {
                 shown.folders = sort.sorted(organization.folders, name: \.name, added: \.createdAt)
@@ -310,7 +313,7 @@ struct LibraryView: View {
     private var quickAccessGrid: some View {
         let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
         return LazyVGrid(columns: columns, spacing: 10) {
-            NavigationLink(value: LibraryRoute.likedSongs) {
+            NavigationLink(value: DetailRoute.likedSongs) {
                 quickAccessTile(
                     title: "Liked Songs",
                     subtitle: "\(likedSongCount) songs",
