@@ -49,6 +49,7 @@ struct TropApp: App {
             _ = settings.audioNormalization
             _ = settings.gaplessPlayback
             _ = settings.crossfadeSeconds
+            _ = settings.automixEnabled
         } onChange: {
             Task { @MainActor in
                 PlayerController.shared.applyPlaybackSettings()
@@ -64,6 +65,9 @@ struct TropApp: App {
                 .tint(settings.accentColor)
                 .environment(settings)
                 .environment(\.downloadManager, DownloadManager.shared)
+                .onOpenURL { url in
+                    Task { await MusicLinkHandler.shared.handle(url) }
+                }
         }
     }
 
