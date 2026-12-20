@@ -12,16 +12,22 @@ protocol SettingsOption: CaseIterable, Hashable, Identifiable, RawRepresentable 
 }
 
 enum AutomixStyle: String, CaseIterable, Identifiable, SettingsOption {
+    case smart
     case club
     case smooth
+    case echoOut
+    case tapeStop
     case quick
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
+        case .smart: return "Smart DJ (Auto)"
         case .club: return "Club Bass Swap"
         case .smooth: return "Smooth Filter"
+        case .echoOut: return "Echo Out"
+        case .tapeStop: return "Tape Stop"
         case .quick: return "Quick Cut"
         }
     }
@@ -29,10 +35,21 @@ enum AutomixStyle: String, CaseIterable, Identifiable, SettingsOption {
     /// Default transition length when the Crossfade slider is at 0
     var defaultDuration: TimeInterval {
         switch self {
+        case .smart: return 8
         case .club: return 8
         case .smooth: return 8
+        case .echoOut: return 7
+        case .tapeStop: return 5
         case .quick: return 4
         }
+    }
+
+    /// Resolves `.smart` to a concrete DJ effect deterministically per track pair
+    func resolved(for videoId: String, nextVideoId: String) -> AutomixStyle {
+        guard self == .smart else { return self }
+        let choices: [AutomixStyle] = [.club, .smooth, .echoOut, .club, .tapeStop]
+        let hash = (videoId + nextVideoId).unicodeScalars.reduce(0) { ($0 &* 31) &+ Int($1.value) }
+        return choices[abs(hash) % choices.count]
     }
 }
 enum ThemeMode: String, CaseIterable, Identifiable, SettingsOption {
@@ -587,7 +604,7 @@ final class SettingsStore {
         crossfadeSeconds = min(12, max(0, Self.load(Keys.crossfadeSeconds, default: 0 as Double)))
         crossfadeKeepAlbumsGapless = Self.load(Keys.crossfadeKeepAlbumsGapless, default: true)
         automixEnabled = Self.load(Keys.automixEnabled, default: true)
-        automixStyle = Self.loadEnum(Keys.automixStyle, default: .club)
+        automixStyle = Self.loadEnum(Keys.automixStyle, default: .smart)
         automixSkipSilence = Self.load(Keys.automixSkipSilence, default: true)
         podcastPlaybackSpeed = min(3, max(0.5, Self.load(Keys.podcastPlaybackSpeed, default: 1 as Double)))
         songPlaybackSpeed = min(2, max(0.5, Self.load(Keys.songPlaybackSpeed, default: 1 as Double)))
