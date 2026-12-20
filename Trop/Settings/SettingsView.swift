@@ -16,18 +16,54 @@ struct SettingsView: View {
             accountSection
 
             Section {
-                SettingsNavigationRow("Appearance", icon: "paintpalette") {
+                SettingsNavigationRow(
+                    "Appearance",
+                    icon: "paintpalette.fill",
+                    tint: .pink,
+                    value: settings.themeMode.displayName
+                ) {
                     AppearanceSettingsView()
                 }
+                SettingsNavigationRow(
+                    "Content",
+                    icon: "globe",
+                    tint: .blue
+                ) {
+                    ContentSettingsView()
+                }
+                SettingsNavigationRow(
+                    "Lyrics",
+                    icon: "text.quote",
+                    tint: .purple
+                ) {
+                    LyricsSettingsView()
+                }
             } header: {
-                Text("Appearance")
+                Text("General")
             }
 
             Section {
-                SettingsNavigationRow("Player", icon: "play.circle") {
+                SettingsNavigationRow(
+                    "Player",
+                    icon: "play.fill",
+                    tint: .orange,
+                    value: settings.automixEnabled ? "Automix" : nil
+                ) {
                     PlayerSettingsView()
                 }
-                SettingsNavigationRow("Downloads", icon: "arrow.down.circle") {
+                SettingsNavigationRow(
+                    "Equalizer",
+                    icon: "slider.vertical.3",
+                    tint: .green,
+                    value: settings.equalizerEnabled ? "On" : "Off"
+                ) {
+                    EqualizerView()
+                }
+                SettingsNavigationRow(
+                    "Downloads",
+                    icon: "arrow.down.circle.fill",
+                    tint: .teal
+                ) {
                     DownloadSettingsView()
                 }
             } header: {
@@ -35,30 +71,23 @@ struct SettingsView: View {
             }
 
             Section {
-                SettingsNavigationRow("Content", icon: "globe") {
-                    ContentSettingsView()
-                }
-                SettingsNavigationRow("Lyrics", icon: "text.quote") {
-                    LyricsSettingsView()
-                }
-            } header: {
-                Text("Content & Lyrics")
-            }
-
-            Section {
-                SettingsNavigationRow("Integrations", icon: "puzzlepiece.extension") {
+                SettingsNavigationRow(
+                    "Integrations",
+                    icon: "puzzlepiece.extension.fill",
+                    tint: .indigo
+                ) {
                     IntegrationsSettingsView()
                 }
-            } header: {
-                Text("Integrations")
-            }
-
-            Section {
-                SettingsNavigationRow("About", icon: "info.circle") {
+                SettingsNavigationRow(
+                    "About",
+                    icon: "info.circle.fill",
+                    tint: .gray,
+                    value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+                ) {
                     AboutSettingsView()
                 }
             } header: {
-                Text("About")
+                Text("More")
             }
         }
         .navigationTitle("Settings")
@@ -74,17 +103,18 @@ struct SettingsView: View {
     private var accountSection: some View {
         Section {
             HStack(spacing: 14) {
-                AccountButtonView(
-                    isLoggedIn: accountState.isLoggedIn,
-                    accountImageUrl: accountState.accountImageUrl,
-                    onTap: {}
+                CachedAvatarView(
+                    url: accountState.isLoggedIn ? accountState.accountImageUrl : nil,
+                    size: 48
                 )
-                .scaleEffect(1.7)
-                .frame(width: 48, height: 48)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(accountState.isLoggedIn ? accountState.accountName : "Guest")
                         .font(.headline)
+                        .lineLimit(1)
+                    Text(accountState.isLoggedIn ? "YouTube Music connected" : "Sign in to sync your library")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
 
@@ -93,10 +123,12 @@ struct SettingsView: View {
                 if accountState.isLoggedIn {
                     Button("Logout", action: accountState.signOut)
                         .buttonStyle(.bordered)
+                        .controlSize(.small)
                         .tint(settings.accentColor)
                 } else {
                     Button("Login") { accountState.isLoginSheetPresented = true }
                         .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
                         .tint(settings.accentColor)
                 }
             }
