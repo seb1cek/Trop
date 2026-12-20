@@ -70,12 +70,18 @@ jobs:
           url: ${{ secrets.DISCORD_SOCIAL_SDK_URL }}
           cache-version: "1"
 
+      - name: Compute version
+        run: |
+          PATCH=$((${{ github.run_number }} - 11))
+          if [ "$PATCH" -lt 0 ]; then PATCH=0; fi
+          echo "APP_VERSION=0.1.${PATCH}" >> "$GITHUB_ENV"
+
       - name: Build iOS IPA
         run: ./build_ipa.sh
         env:
           FFMPEG_KIT_TAG: ${{ env.FFMPEG_KIT_TAG }}
           CURRENT_PROJECT_VERSION: ${{ github.run_number }}
-          MARKETING_VERSION: 0.0.${{ github.run_number }}
+          MARKETING_VERSION: ${{ env.APP_VERSION }}
 
 
       - name: Publish nightly release
@@ -126,7 +132,7 @@ jobs:
           from pathlib import Path
 
           build_num = str(int(os.environ["RUN_NUMBER"]))
-          base_ver = f"0.0.{build_num}"
+          base_ver = os.environ.get("APP_VERSION") or f"0.1.{max(0, int(build_num) - 11)}"
           repo = os.environ["REPO"]
           dl_url = "https" + "://github.com/" + repo + "/releases/download/nightly/Trop.ipa"
 
