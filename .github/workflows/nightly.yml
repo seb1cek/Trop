@@ -149,6 +149,9 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Upload altstore.json directly to the nightly release (no 5-min raw.githubusercontent.com CDN cache)
+          gh release upload nightly altstore.json --clobber
+
           git add altstore.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(sidestore): update altstore.json for nightly #${RUN_NUMBER} [skip ci]"
