@@ -305,6 +305,84 @@ struct LibraryView: View {
         .accessibilityLabel("View options")
     }
 
+    // MARK: - Quick Access Bubble Grid
+
+    private var quickAccessGrid: some View {
+        let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+        return LazyVGrid(columns: columns, spacing: 10) {
+            NavigationLink(value: DetailRoute.likedSongs) {
+                quickAccessTile(
+                    title: "Liked Songs",
+                    subtitle: "\(likedSongCount) songs",
+                    icon: "heart.fill",
+                    tint: .purple
+                )
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(value: DetailRoute.downloads) {
+                quickAccessTile(
+                    title: "Downloads",
+                    subtitle: downloadsSubtitle,
+                    icon: "arrow.down.circle.fill",
+                    tint: .teal
+                )
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(destination: SmartPlaylistsView()) {
+                quickAccessTile(
+                    title: "Smart Playlists",
+                    subtitle: "Auto mixes",
+                    icon: "sparkles.rectangle.stack",
+                    tint: .orange
+                )
+            }
+            .buttonStyle(.plain)
+
+            NavigationLink(destination: RecapView()) {
+                quickAccessTile(
+                    title: "Recap",
+                    subtitle: "Listening stats",
+                    icon: "chart.pie.fill",
+                    tint: .blue
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func quickAccessTile(title: String, subtitle: String, icon: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 32, height: 32)
+                .background(tint.opacity(0.20), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color(.secondarySystemGroupedBackground).opacity(0.75))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8)
+        }
+    }
+
     // MARK: - Feed Content
 
     private var feedContent: some View {
@@ -313,6 +391,13 @@ struct LibraryView: View {
             LazyVStack(spacing: 0) {
                 filterBar
                     .padding(.bottom, 4)
+
+                if selectedFilter == nil && !isSearching {
+                    quickAccessGrid
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                        .padding(.bottom, 12)
+                }
 
                 if !content.songs.isEmpty { songsSection(content.songs) }
                 if content.hasPlaylists { playlistsSection(content) }
