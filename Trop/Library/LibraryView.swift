@@ -310,7 +310,7 @@ struct LibraryView: View {
     private var quickAccessGrid: some View {
         let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
         return LazyVGrid(columns: columns, spacing: 10) {
-            NavigationLink(value: DetailRoute.likedSongs) {
+            NavigationLink(value: LibraryRoute.likedSongs) {
                 quickAccessTile(
                     title: "Liked Songs",
                     subtitle: "\(likedSongCount) songs",
