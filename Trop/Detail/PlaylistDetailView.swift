@@ -125,6 +125,12 @@ final class PlaylistDetailViewModel {
 
             playlist = parsed
             isLoading = false
+            let warmIds = parsed.songs.prefix(3).map(\.videoId)
+            Task(priority: .utility) {
+                for vid in warmIds {
+                    _ = try? await PlaybackManager.shared.resolve(videoId: vid)
+                }
+            }
         } catch {
             self.error = error
             isLoading = false
