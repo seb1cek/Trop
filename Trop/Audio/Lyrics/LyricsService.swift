@@ -12,10 +12,24 @@ extension Notification.Name {
     static let tropLyricsDidUpdate = Notification.Name("TropLyricsDidUpdate")
 }
 
+struct LyricWord: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let text: String
+    let startTime: TimeInterval
+    let endTime: TimeInterval
+}
+
 struct LyricLine: Identifiable, Equatable, Sendable {
     let id = UUID()
     let text: String
     let startTime: TimeInterval?
+    let words: [LyricWord]
+
+    init(text: String, startTime: TimeInterval?, words: [LyricWord] = []) {
+        self.text = text
+        self.startTime = startTime
+        self.words = words
+    }
 
     static let placeholder = LyricLine(text: "♪", startTime: nil)
 }
