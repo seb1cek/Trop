@@ -40,6 +40,7 @@ struct SleepTimerSheet: View {
                     activeSection
                 }
 
+                quickPresetsSection
                 durationSection
                 endOfTrackSection
                 optionsSection
@@ -74,6 +75,31 @@ struct SleepTimerSheet: View {
                 timer.turnOff()
                 dismiss()
             }
+        }
+    }
+
+    private var quickPresetsSection: some View {
+        Section("Quick Start") {
+            HStack(spacing: 8) {
+                ForEach([15, 30, 45, 60], id: \.self) { mins in
+                    Button {
+                        timer.start(
+                            minutes: mins,
+                            finishCurrentSong: selection.finishCurrentSong,
+                            fadeOut: selection.fadeOut
+                        )
+                        dismiss()
+                    } label: {
+                        Text("\(mins)m")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
         }
     }
 
@@ -133,7 +159,18 @@ struct SleepTimerSheet: View {
     private var optionsSection: some View {
         Section("Options") {
             Toggle("Stop at end of current song", isOn: $selection.finishCurrentSong)
-            Toggle("Fade out in final minute", isOn: $selection.fadeOut)
+            Toggle("Smooth fade out", isOn: $selection.fadeOut)
+            if selection.fadeOut {
+                Picker("Fade duration", selection: Binding(
+                    get: { settings.sleepTimerFadeSeconds },
+                    set: { settings.sleepTimerFadeSeconds = $0 }
+                )) {
+                    Text("15 sec").tag(15)
+                    Text("30 sec").tag(30)
+                    Text("60 sec").tag(60)
+                    Text("2 min").tag(120)
+                }
+            }
         }
     }
 
