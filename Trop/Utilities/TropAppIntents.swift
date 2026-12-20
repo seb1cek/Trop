@@ -102,6 +102,32 @@ struct StartSleepTimerIntent: AppIntent {
     }
 }
 
+
+struct OpenSearchIntent: AppIntent {
+    static let title: LocalizedStringResource = "Search in Trop"
+    static let description = IntentDescription("Opens Trop directly to the Search tab.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppRouter.shared.selectedTabIndex = 3
+        return .result()
+    }
+}
+
+struct OpenLikedSongsIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open Liked Songs in Trop"
+    static let description = IntentDescription("Opens your Liked Songs in Trop.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        AppRouter.shared.selectedTabIndex = 1
+        AppRouter.shared.libraryPath.append(DetailRoute.autoPlaylist(.likedSongs))
+        return .result()
+    }
+}
+
 struct TropAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -139,6 +165,41 @@ struct TropAppShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Sleep Timer",
             systemImageName: "moon.zzz"
+        )
+        AppShortcut(
+            intent: TogglePlaybackIntent(),
+            phrases: [
+                "Play or pause in \(.applicationName)",
+                "Toggle playback in \(.applicationName)"
+            ],
+            shortTitle: "Play / Pause",
+            systemImageName: "playpause.fill"
+        )
+        AppShortcut(
+            intent: SkipTrackIntent(),
+            phrases: [
+                "Skip song in \(.applicationName)",
+                "Next track in \(.applicationName)"
+            ],
+            shortTitle: "Next Track",
+            systemImageName: "forward.fill"
+        )
+        AppShortcut(
+            intent: OpenLikedSongsIntent(),
+            phrases: [
+                "Open liked songs in \(.applicationName)",
+                "Show my liked songs in \(.applicationName)"
+            ],
+            shortTitle: "Liked Songs",
+            systemImageName: "heart.fill"
+        )
+        AppShortcut(
+            intent: OpenSearchIntent(),
+            phrases: [
+                "Search music in \(.applicationName)"
+            ],
+            shortTitle: "Search",
+            systemImageName: "magnifyingglass"
         )
     }
 }
