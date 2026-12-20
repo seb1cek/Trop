@@ -161,14 +161,21 @@ final class HomeViewModel {
         isLoading = true
         error = nil
 
+        if homePage == nil, let cached = Self.loadCachedHomePage() {
+            homePage = cached
+            mergeSections()
+            isLoading = false
+        }
+
         async let localTask: Void = storeLocalSections()
-        _ = await localTask
+        async let homeWork: Void = fetchHomePage(generation: generation)
+        _ = await (localTask, homeWork)
         guard generation == loadGeneration else { return }
-        await personalization.drainEnrichments()
+        mergeSections()
+        isLoading = false
 
         async let phase2Work: Void = loadPhase2Sections()
-
-        await fetchHomePage(generation: generation)
+        await personalization.drainEnrichments()
         guard generation == loadGeneration else {
             await phase2Work
             return
@@ -223,11 +230,12 @@ final class HomeViewModel {
         do {
             let json = try await InnerTubeClient.tropShared.browse(browseId: "FEmusic_home")
             guard let page = YouTubeMusicHomeParser.page(in: json).map(HomePage.init) else {
-                if generation == loadGeneration {
+                if generation == loadGeneration, homePage == nil {
                     error = InnerTubeError.decodingFailed
                 }
                 return
             }
+            Self.saveCachedHomeJSON(json)
             homePage = page
         } catch {
             if generation == loadGeneration {
@@ -444,4 +452,28 @@ final class HomeViewModel {
 private final class HomeViewModelCleanup: @unchecked Sendable {
     var chipTask: Task<Void, Never>?
     var observers: [NSObjectProtocol] = []
+
+    // MARK: - Instant Launch Home Cache
+
+    private static var homeCacheURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("trop_home_cache.json")
+    }
+
+    private static func saveCachedHomeJSON(_ json: [String: Any]) {
+        guard let url = homeCacheURL,
+              JSONSerialization.isValidJSONObject(json),
+              let data = try? JSONSerialization.data(withJSONObject: json) else { return }
+        Task.detached(priority: .utility) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private static func loadCachedHomePage() -> HomePage? {
+        guard let url = homeCacheURL,
+              let data = try? Data(contentsOf: url),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return nil }
+        return YouTubeMusicHomeParser.page(in: json).map(HomePage.init)
+    }
 }
