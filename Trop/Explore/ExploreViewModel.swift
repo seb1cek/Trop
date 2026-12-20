@@ -43,6 +43,11 @@ final class ExploreViewModel {
         phase = .loading
         error = nil
         let region = SettingsStore.shared.contentCountry
+        if sections.isEmpty, let cached = Self.loadCachedExploreSections(region: region) {
+            sections = cached
+            phase = .loaded
+            hasLoaded = true
+        }
         Log.explore.debug("Explore fetch start browseId=\(YouTubeMusicExploreParser.exploreBrowseId)")
         do {
             let json = try await InnerTubeClient.tropShared.browse(
@@ -50,6 +55,7 @@ final class ExploreViewModel {
                 formData: ["selectedValues": [region]]
             )
             Log.explore.debug("Explore fetch ok topKeys=\((json.keys.sorted()))")
+            Self.saveCachedExploreJSON(json, region: region)
             sections = YouTubeMusicExploreParser.sections(in: json).map(ExploreSection.init)
             await applyRegionalTrending(region: region)
             let moodCount = sections.reduce(0) { $0 + $1.moods.count }
@@ -62,8 +68,10 @@ final class ExploreViewModel {
             hasLoaded = phase == .loaded
         } catch {
             Log.explore.error("Explore fetch failed: \(error)")
-            self.error = error
-            phase = .failed
+            if sections.isEmpty {
+                self.error = error
+                phase = .failed
+            }
         }
     }
 
@@ -106,4 +114,29 @@ final class ExploreViewModel {
         }
     }
 
+}
+
+extension ExploreViewModel {
+    private static func exploreCacheURL(region: String) -> URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("trop_explore_cache_\(region).json")
+    }
+
+    private static func saveCachedExploreJSON(_ json: [String: Any], region: String) {
+        guard let url = exploreCacheURL(region: region),
+              JSONSerialization.isValidJSONObject(json),
+              let data = try? JSONSerialization.data(withJSONObject: json) else { return }
+        Task.detached(priority: .utility) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private static func loadCachedExploreSections(region: String) -> [ExploreSection]? {
+        guard let url = exploreCacheURL(region: region),
+              let data = try? Data(contentsOf: url),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return nil }
+        let parsed = YouTubeMusicExploreParser.sections(in: json).map(ExploreSection.init)
+        return parsed.isEmpty ? nil : parsed
+    }
 }
