@@ -604,9 +604,13 @@ extension PlayerController {
                     filters.append("firequalizer=gain_entry=\"\(entries)\"")
                 }
             }
-            if norm, let loudness, loudness.isFinite {
-                let gain = max(-12, min(12, -14 - loudness))
-                filters.append("volume=\(Self.fmt(gain))dB")
+            if norm {
+                if let loudness, loudness.isFinite {
+                    let gain = max(-12, min(12, -14 - loudness))
+                    filters.append("volume=\(Self.fmt(gain))dB")
+                } else {
+                    filters.append("dynaudnorm=f=150:g=15:p=0.92")
+                }
             }
             let automixFilter = CrossfadeController.shared.mainAutomixFilter
             if !automixFilter.isEmpty {
