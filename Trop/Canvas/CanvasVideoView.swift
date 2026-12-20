@@ -107,6 +107,8 @@ final class CanvasPlayerPreloader {
         looper = nil
         let player = AVQueuePlayer()
         player.isMuted = true
+        player.allowsExternalPlayback = false
+        player.usesExternalPlaybackWhileExternalScreenIsActive = false
         player.preventsDisplaySleepDuringVideoPlayback = false
         let item = AVPlayerItem(url: url)
         looper = AVPlayerLooper(player: player, templateItem: item)
