@@ -26,11 +26,11 @@
       "versions": [
         {
           "version": "0.0.7",
-          "buildVersion": "7",
-          "date": "2026-12-20T20:25:21Z",
-          "localizedDescription": "Nightly build #7: fix(automix): use direct mpv filter syntax for real-time DJ af-command",
+          "buildVersion": "9",
+          "date": "2026-12-20T20:51:46Z",
+          "localizedDescription": "Nightly build #9: Add safe upstream sync workflow and trigger Nightly Build",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40468104,
+          "size": 40561546,
           "minOSVersion": "26.0"
         }
       ]
