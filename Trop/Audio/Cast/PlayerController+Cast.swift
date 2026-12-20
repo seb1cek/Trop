@@ -95,6 +95,10 @@ extension PlayerController {
         desiredPlaying = false
         playState.send(.paused)
         np.isPlaying = false
+        assertAudioSession()
+        _ = withMpv { mpv in
+            ["ao-reload"].withUnsafeCArg { mpv_command(mpv, $0) }
+        }
         guard let current = np.videoId else { return }
         if currentVideoId == current, pendingVideoId == nil {
             // mpv still holds this song, paused since the hand-off
