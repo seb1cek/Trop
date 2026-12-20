@@ -1695,7 +1695,22 @@ extension PlayerController {
 
         Log.player.info("ROUTE_CHANGE reason=\(reason.rawValue)")
         if reason == .oldDeviceUnavailable, playState.value == .playing {
-            Task { @MainActor in togglePlayPause() }
+            Task { @MainActor in
+                togglePlayPause()
+                try? await Task.sleep(for: .milliseconds(150))
+                assertAudioSession()
+                _ = withMpv { mpv in
+                    ["ao-reload"].withUnsafeCArg { mpv_command(mpv, $0) }
+                }
+            }
+        } else if reason == .oldDeviceUnavailable || reason == .newDeviceAvailable || reason == .override {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(150))
+                assertAudioSession()
+                _ = withMpv { mpv in
+                    ["ao-reload"].withUnsafeCArg { mpv_command(mpv, $0) }
+                }
+            }
         }
     }
 }
