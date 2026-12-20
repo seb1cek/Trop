@@ -718,6 +718,7 @@ extension PlayerController {
         #endif
         // Never use exclusive audio on iOS: route changes (AirPlay/BT) and Automix dual-mpv need shared CoreAudio
         mpv_set_option_string(mpv, "audio-exclusive", "no")
+        mpv_set_option_string(mpv, "audio-buffer", "0.1")
 
         mpv_set_option_string(mpv, "keep-open", "no")
         mpv_set_option_string(mpv, "cache", "yes")
