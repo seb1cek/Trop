@@ -16,6 +16,8 @@ struct SearchView: View {
 
     @State private var pendingRoute: DetailRoute?
     @State private var showRecognizer = false
+    @State private var offlineOnly = false
+    @ObservedObject private var downloadManager = DownloadManager.shared
 
     init(onExitSearch: @escaping () -> Void = {}) {
         self.onExitSearch = onExitSearch
@@ -94,6 +96,25 @@ struct SearchView: View {
             )
 
             Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    offlineOnly.toggle()
+                }
+            } label: {
+                Image(systemName: offlineOnly ? "arrow.down.circle.fill" : "arrow.down.circle")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(offlineOnly ? .white : .primary)
+                    .frame(width: 44, height: 44)
+                    .background(
+                        Circle().fill(
+                            offlineOnly
+                                ? settings.accentColor
+                                : Color.themed(\.fill, else: Color(.systemGray5).opacity(0.6))
+                        )
+                    )
+            }
+            .accessibilityLabel("Offline only search")
+
+            Button {
                 showRecognizer = true
             } label: {
                 Image(systemName: "waveform")
@@ -104,7 +125,9 @@ struct SearchView: View {
             }
             .accessibilityLabel("Recognize song")
 
-            sortMenu
+            if !offlineOnly {
+                sortMenu
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -166,6 +189,9 @@ struct SearchView: View {
 
     @ViewBuilder
     private var content: some View {
+        if offlineOnly {
+            offlineSearchResultsView
+        } else {
         switch viewModel.phase {
         case .idle:
             if !viewModel.suggestions.isEmpty {
@@ -183,6 +209,94 @@ struct SearchView: View {
             noResultsView
         case .failed:
             errorView(viewModel.error)
+        }
+        }
+    }
+
+    private var filteredOfflineSongs: [SongItem] {
+        let query = viewModel.fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let songs = downloadManager.tracks.map { SongItem(entity: $0) }
+        guard !query.isEmpty else { return songs }
+        return songs.filter { song in
+            song.title.localizedCaseInsensitiveContains(query)
+                || song.displayArtist.localizedCaseInsensitiveContains(query)
+                || (song.album?.name.localizedCaseInsensitiveContains(query) ?? false)
+        }
+    }
+
+    @ViewBuilder
+    private var offlineSearchResultsView: some View {
+        let matches = filteredOfflineSongs
+        if matches.isEmpty {
+            VStack(spacing: 10) {
+                Spacer()
+                Image(systemName: "arrow.down.circle")
+                    .font(.system(size: 38))
+                    .foregroundStyle(.secondary)
+                Text(downloadManager.tracks.isEmpty ? "No downloaded songs" : "No offline matches")
+                    .font(.headline)
+                Text("Searching downloaded and imported local tracks.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(.horizontal, 24)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    HStack {
+                        Label("Offline Only (\(matches.count))", systemImage: "arrow.down.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(settings.accentColor)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 2)
+
+                    ForEach(matches) { song in
+                        SongRowView(
+                            song: song,
+                            onTap: { playOfflineSong(song, in: matches) }
+                        )
+                        .songBubbleCard(
+                            isPlaying: NowPlaying.shared.videoId == song.videoId,
+                            accent: settings.accentColor
+                        )
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 100)
+            }
+            .miniPlayerTracksScroll()
+        }
+    }
+
+    private func playOfflineSong(_ song: SongItem, in list: [SongItem]) {
+        if let index = list.firstIndex(where: { $0.videoId == song.videoId }) {
+            NowPlaying.shared.setQueue(list, startIndex: index)
+        } else {
+            NowPlaying.shared.setQueue([song], startIndex: 0)
+        }
+        NowPlaying.shared.update(with: song)
+        Task {
+            guard let localURL = await downloadManager.localURL(for: song.videoId) else { return }
+            let artists = song.artists
+            let displayArtist = artists.map(\.name).joined(separator: ", ")
+            await PlayerController.shared.play(
+                url: localURL.absoluteString,
+                title: song.title,
+                artist: displayArtist,
+                videoId: song.videoId,
+                duration: TimeInterval(song.duration),
+                artists: artists
+            )
+            await MainActor.run {
+                NowPlaying.shared.updateVideoAvailability(
+                    videoId: song.videoId,
+                    hasVideo: downloadManager.videoURL(for: song.videoId) != nil
+                )
+            }
         }
     }
 
