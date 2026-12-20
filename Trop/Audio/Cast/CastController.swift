@@ -83,6 +83,7 @@ final class CastController: NSObject {
         let criteria = GCKDiscoveryCriteria(applicationID: kGCKDefaultMediaReceiverApplicationID)
         let options = GCKCastOptions(discoveryCriteria: criteria)
         options.disableDiscoveryAutostart = true
+        options.disableAnalyticsLogging = true
         options.startDiscoveryAfterFirstTapOnCastButton = false
         options.stopReceiverApplicationWhenEndingSession = true
         GCKCastContext.setSharedInstanceWith(options)
