@@ -656,23 +656,26 @@ private struct LyricsLineView: View {
 
         Button(action: onTap) {
             VStack(alignment: alignment.textAlignment.horizontal, spacing: 5) {
-                if isActive, !words.isEmpty {
-                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
-                        wordSyncedText(words: words, at: interpolatedTime(at: context.date))
+                Group {
+                    if isActive, !words.isEmpty {
+                        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+                            wordSyncedText(words: words, at: interpolatedTime(at: context.date))
+                        }
+                    } else if isActive, let startTime {
+                        let duration = max(1.2, min(8.0, (endTime ?? (startTime + 4.0)) - startTime))
+                        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
+                            let current = interpolatedTime(at: context.date)
+                            let progress = max(0, min(1, (current - startTime) / duration))
+                            progressiveText(textToDisplay, progress: progress)
+                        }
+                    } else {
+                        Text(textToDisplay)
+                            .font(.system(size: fontSize, weight: .bold))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(alignment.multilineTextAlignment)
                     }
-                } else if isActive, let startTime {
-                    let duration = max(1.2, min(8.0, (endTime ?? (startTime + 4.0)) - startTime))
-                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { context in
-                        let current = interpolatedTime(at: context.date)
-                        let progress = max(0, min(1, (current - startTime) / duration))
-                        progressiveText(textToDisplay, progress: progress)
-                    }
-                } else {
-                    Text(textToDisplay)
-                        .font(.system(size: fontSize, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(alignment.multilineTextAlignment)
                 }
+                .transaction { $0.animation = nil }
 
                 if let romanizedText, !romanizedText.isEmpty {
                     Text(romanizedText)
@@ -689,7 +692,7 @@ private struct LyricsLineView: View {
         .opacity(lineOpacity)
         .blur(radius: lineBlur)
         .scaleEffect(lineScale, anchor: alignment.textAlignment == .leading ? .leading : alignment.textAlignment == .trailing ? .trailing : .center)
-        .animation(.spring(response: 0.42, dampingFraction: 0.84), value: isActive)
+        .animation(.spring(response: 0.34, dampingFraction: 0.88), value: isActive)
         .animation(.easeInOut(duration: 0.25), value: lineBlur)
         .onAppear {
             anchorTime = NowPlaying.shared.currentTime
@@ -710,7 +713,7 @@ private struct LyricsLineView: View {
     }
 
     private func wordSyncedText(words: [LyricWord], at current: TimeInterval) -> some View {
-        let baseFont = Font.system(size: fontSize * 1.06, weight: .heavy)
+        let baseFont = Font.system(size: fontSize, weight: .bold)
         let combined = words.enumerated().reduce(Text("")) { partial, entry in
             let (idx, word) = entry
             let prefix = idx == 0 ? "" : " "
@@ -736,7 +739,7 @@ private struct LyricsLineView: View {
         let edge = 0.14
         let lead = max(0, min(1, progress))
         let tail = max(0, lead - edge)
-        let baseFont = Font.system(size: fontSize * 1.06, weight: .heavy)
+        let baseFont = Font.system(size: fontSize, weight: .bold)
         return Text(content)
             .font(baseFont)
             .foregroundStyle(.white.opacity(0.32))
