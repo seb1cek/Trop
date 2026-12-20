@@ -26,11 +26,11 @@
       "versions": [
         {
           "version": "0.0.7",
-          "buildVersion": "6",
-          "date": "2026-12-20T20:13:15Z",
-          "localizedDescription": "Nightly build #6: feat(settings): add Czechia (CZ) and Central European regions to ContentSettingsView",
+          "buildVersion": "7",
+          "date": "2026-12-20T20:25:21Z",
+          "localizedDescription": "Nightly build #7: fix(automix): use direct mpv filter syntax for real-time DJ af-command",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40467991,
+          "size": 40468104,
           "minOSVersion": "26.0"
         }
       ]
