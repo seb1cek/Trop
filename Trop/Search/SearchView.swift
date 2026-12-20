@@ -15,6 +15,7 @@ struct SearchView: View {
     @FocusState private var fieldFocused: Bool
 
     @State private var pendingRoute: DetailRoute?
+    @State private var showRecognizer = false
 
     init(onExitSearch: @escaping () -> Void = {}) {
         self.onExitSearch = onExitSearch
@@ -32,6 +33,12 @@ struct SearchView: View {
             .toolbar(.hidden, for: .navigationBar)
             .simultaneousGesture(searchBackSwipeGesture)
             .detailRouteDestinations()
+            .sheet(isPresented: $showRecognizer) {
+                SongRecognizerSheet { query in
+                    viewModel.fieldText = query
+                    submit(nil)
+                }
+            }
             .onChange(of: pendingRoute) { _, route in
                 if let route {
                     router.searchPath.append(route)
@@ -85,6 +92,17 @@ struct SearchView: View {
                 Capsule()
                     .fill(Color.themed(\.fill, else: Color(.systemGray5).opacity(0.6)))
             )
+
+            Button {
+                showRecognizer = true
+            } label: {
+                Image(systemName: "waveform")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Color.themed(\.fill, else: Color(.systemGray5).opacity(0.6))))
+            }
+            .accessibilityLabel("Recognize song")
 
             sortMenu
         }
