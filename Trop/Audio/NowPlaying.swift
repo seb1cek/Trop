@@ -532,12 +532,26 @@ final class NowPlaying {
     private var lastLoadedVideoId: String?
 
     private func preloadNextTrack() {
-        guard hasNext else { return }
-        let nextId = queueSongs[queueIndex + 1].videoId
-        SponsorBlockIntegration.shared.warm(for: nextId)
+        preloadNeighborArtwork()
+        var targets: [String] = []
+        if queueIndex + 1 < queueSongs.count {
+            targets.append(queueSongs[queueIndex + 1].videoId)
+        }
+        if queueIndex + 2 < queueSongs.count {
+            targets.append(queueSongs[queueIndex + 2].videoId)
+        }
+        if queueIndex - 1 >= 0 && queueIndex - 1 < queueSongs.count {
+            targets.append(queueSongs[queueIndex - 1].videoId)
+        }
+        guard !targets.isEmpty else { return }
+        for targetId in targets {
+            SponsorBlockIntegration.shared.warm(for: targetId)
+        }
         loggedTask(Log.nowPlaying, "Pre-resolve failed") {
-            _ = try await PlaybackManager.shared.resolve(videoId: nextId)
-            Log.nowPlaying.debug("Pre-resolved next track: \(nextId)")
+            for targetId in targets {
+                _ = try? await PlaybackManager.shared.resolve(videoId: targetId)
+                Log.nowPlaying.debug("Pre-resolved neighbor track: \(targetId)")
+            }
         }
     }
 
