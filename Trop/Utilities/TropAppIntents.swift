@@ -7,6 +7,7 @@
 
 import AppIntents
 import Foundation
+import SwiftUI
 
 struct RecognizeSongIntent: AppIntent {
     static let title: LocalizedStringResource = "Recognize Song in Trop"
