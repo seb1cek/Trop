@@ -22,7 +22,7 @@ final class SleepTimerController {
     }
 
     /// Length of the fade-out applied before playback stops.
-    nonisolated static let fadeDuration: TimeInterval = 60
+    nonisolated static let fadeDuration: TimeInterval = 15
     /// Valid duration range: 1 minute through 23 h 59 min.
     nonisolated static let durationRange = 1...(24 * 60 - 1)
 
@@ -72,7 +72,8 @@ final class SleepTimerController {
 
         self.finishCurrentSong = finishCurrentSong
         self.fadeOut = fadeOut
-        fadeWindow = min(Self.fadeDuration, TimeInterval(clampedMinutes * 60))
+        let configuredFade = TimeInterval(max(5, SettingsStore.shared.sleepTimerFadeSeconds))
+        fadeWindow = min(configuredFade, TimeInterval(clampedMinutes * 60))
         mode = .duration(minutes: clampedMinutes)
 
         let deadline = Date().addingTimeInterval(TimeInterval(clampedMinutes * 60))
@@ -187,9 +188,10 @@ final class SleepTimerController {
         fadeTask?.cancel()
 
         let trackRemaining = max(0, NowPlaying.shared.duration - NowPlaying.shared.currentTime)
+        let configuredFade = TimeInterval(max(5, SettingsStore.shared.sleepTimerFadeSeconds))
         let window = trackRemaining > 0
-            ? min(Self.fadeDuration, trackRemaining)
-            : Self.fadeDuration
+            ? min(configuredFade, trackRemaining)
+            : configuredFade
 
         fadeTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
