@@ -98,10 +98,7 @@ struct SearchView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(
-                Capsule()
-                    .fill(Color.themed(\.fill, else: Color(.systemGray5).opacity(0.6)))
-            )
+            .tropCapsuleSurface(interactive: true)
 
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) {
@@ -129,7 +126,7 @@ struct SearchView: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color.themed(\.fill, else: Color(.systemGray5).opacity(0.6))))
+                    .tropCapsuleSurface(interactive: true)
             }
             .accessibilityLabel("Recognize song")
 

@@ -14,7 +14,7 @@ struct TVSignInView: View {
     @State private var store = TVSignInStore.shared
 
     var body: some View {
-        List {
+        ThemedList {
             switch store.phase {
             case .signedOut:
                 Section {

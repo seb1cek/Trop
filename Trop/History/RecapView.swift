@@ -304,8 +304,7 @@ final class RecapViewModel {
 struct RecapView: View {
     @State private var vm = RecapViewModel()
     @State private var showStorySheet = false
-    @State private var shareCardImage: UIImage?
-    @State private var showShareCardSheet = false
+    @State private var shareCardItem: ShareCardItem?
 
     var body: some View {
         ScrollView {
@@ -343,13 +342,12 @@ struct RecapView: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12).padding(.bottom, 100)
         }
+        .themedBackground()
         .navigationTitle("Recap")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $showStorySheet) { RecapStorySheet(snapshot: vm.snapshot) }
-        .sheet(isPresented: $showShareCardSheet) {
-            if let img = shareCardImage {
-                ActivityShareSheet(items: [img])
-            }
+        .sheet(item: $shareCardItem) { item in
+            ActivityShareSheet(items: [item.image])
         }
         .onChange(of: vm.period) { _, _ in Task { await vm.load() } }
         .onChange(of: vm.selectedYear) { _, _ in if vm.period == .year { Task { await vm.load() } } }
@@ -399,7 +397,7 @@ struct RecapView: View {
             Text(title).font(.caption).foregroundStyle(.secondary)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .tropSurface(cornerRadius: 16)
     }
 
     private var playSourceSubtitle: String {
@@ -440,7 +438,7 @@ struct RecapView: View {
                         }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .tropSurface(cornerRadius: 14)
                 }.buttonStyle(.plain)
             }
         }
@@ -468,7 +466,7 @@ struct RecapView: View {
                     }.frame(height: 6)
                 }
                 .padding(12)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .tropSurface(cornerRadius: 14)
             }
         }
     }
@@ -496,7 +494,7 @@ struct RecapView: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
             .padding(14)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .tropSurface(cornerRadius: 16)
         }
     }
 
@@ -519,10 +517,14 @@ struct RecapView: View {
         let renderer = ImageRenderer(content: card)
         renderer.scale = 3.0
         if let image = renderer.uiImage {
-            shareCardImage = image
-            showShareCardSheet = true
+            shareCardItem = ShareCardItem(image: image)
         }
     }
+}
+
+private struct ShareCardItem: Identifiable {
+    let id = UUID()
+    let image: UIImage
 }
 
 private struct RecapShareCardCanvas: View {

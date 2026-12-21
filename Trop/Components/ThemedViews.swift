@@ -17,6 +17,16 @@ extension View {
     func themedSheet() -> some View {
         modifier(ThemedSheetModifier())
     }
+
+    /// Unified card surface: native iOS 26 Liquid Glass or calm translucent card based on user setting
+    func tropSurface(cornerRadius: CGFloat = 18, interactive: Bool = false) -> some View {
+        modifier(TropSurfaceModifier(cornerRadius: cornerRadius, interactive: interactive))
+    }
+
+    /// Unified capsule surface for search bars and floating pills
+    func tropCapsuleSurface(interactive: Bool = false) -> some View {
+        modifier(TropCapsuleSurfaceModifier(interactive: interactive))
+    }
 }
 
 /// Modifiers take optional values so turning the theme on or off never rebuilds the screen
@@ -84,5 +94,37 @@ struct ThemedList<Content: View>: View {
                 .listRowBackground(settings.palette?.groupedRow)
         }
         .themedBackground(grouped: true)
+    }
+}
+
+private struct TropSurfaceModifier: ViewModifier {
+    @Environment(\.settingsStore) private var settings
+    let cornerRadius: CGFloat
+    let interactive: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if settings.useLiquidGlass {
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        } else {
+            content
+                .background(Color.themed(\.fill, else: Color(.systemGray5).opacity(0.45)), in: shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75))
+        }
+    }
+}
+
+private struct TropCapsuleSurfaceModifier: ViewModifier {
+    @Environment(\.settingsStore) private var settings
+    let interactive: Bool
+
+    func body(content: Content) -> some View {
+        if settings.useLiquidGlass {
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: Capsule())
+        } else {
+            content
+                .background(Color.themed(\.fill, else: Color(.systemGray5).opacity(0.45)), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75))
+        }
     }
 }

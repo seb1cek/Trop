@@ -24,12 +24,17 @@ struct AppearanceSettingsView: View {
                     icon: "paintpalette",
                     isOn: $settings.matchArtwork.animation(.easeInOut(duration: 0.5))
                 )
+                SettingsToggleRow(
+                    "Liquid Glass Surfaces",
+                    icon: "drop.halffull",
+                    isOn: $settings.useLiquidGlass.animation(.easeInOut(duration: 0.25))
+                )
             } header: {
                 Text("Theme")
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Choose how the app follows your device appearance.")
-                    Text("Match Artwork colors the whole app from the playing song's artwork.")
+                    Text("Switch between iOS Liquid Glass and calm translucent cards.")
                 }
             }
 

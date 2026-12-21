@@ -244,6 +244,11 @@ final class SettingsStore {
         }
     }
 
+    /// Uses native iOS 26 Liquid Glass surfaces when enabled, or calm translucent cards when disabled
+    var useLiquidGlass: Bool {
+        didSet { Self.defaults.set(useLiquidGlass, forKey: Keys.useLiquidGlass) }
+    }
+
     /// Set by NowPlaying; nil when the artwork has no usable color
     var artworkSeedColor: UIColor? {
         didSet { refreshPalette() }
@@ -655,6 +660,7 @@ final class SettingsStore {
         keepScreenAwakeOnLyrics = Self.load(Keys.keepScreenAwakeOnLyrics, default: true)
         hapticsEnabled = Self.load(Keys.hapticsEnabled, default: true)
         hdSquareArtworkFallback = Self.load(Keys.hdSquareArtworkFallback, default: true)
+        useLiquidGlass = Self.load(Keys.useLiquidGlass, default: true)
         if let offsets = Self.defaults.dictionary(forKey: Keys.perSongLyricsOffsets) as? [String: Double] {
             perSongLyricsOffsets = offsets
         }
@@ -667,6 +673,7 @@ final class SettingsStore {
         static let themeMode = "settings.themeMode"
         static let accentName = "settings.accentName"
         static let matchArtwork = "settings.matchArtwork"
+        static let useLiquidGlass = "settings.useLiquidGlass"
         static let playerBackgroundStyle = "settings.playerBackgroundStyle"
         static let defaultTab = "settings.defaultTab"
         static let lyricsFontSize = "settings.lyricsFontSize"
@@ -758,6 +765,7 @@ final class SettingsStore {
         themeMode = Self.loadEnum(Keys.themeMode, default: .system)
         accentName = d.string(forKey: Keys.accentName) ?? AccentPreset.all[0].name
         matchArtwork = Self.load(Keys.matchArtwork, default: false)
+        useLiquidGlass = Self.load(Keys.useLiquidGlass, default: true)
         playerBackgroundStyle = Self.loadEnum(Keys.playerBackgroundStyle, default: .dynamic)
         // Migrated when Explore took index 2 (was Search): stored 2 → 3.
         let storedTab = Self.load(Keys.defaultTab, default: 0)
@@ -828,6 +836,7 @@ final class SettingsStore {
         canvasEnabled = Self.load(Keys.canvasEnabled, default: false)
         canvasOverCellular = Self.load(Keys.canvasOverCellular, default: false)
         hdSquareArtworkFallback = Self.load(Keys.hdSquareArtworkFallback, default: true)
+        useLiquidGlass = Self.load(Keys.useLiquidGlass, default: true)
         keepScreenAwakeOnLyrics = Self.load(Keys.keepScreenAwakeOnLyrics, default: true)
         hapticsEnabled = Self.load(Keys.hapticsEnabled, default: true)
         rowSwipeActions = Self.load(Keys.rowSwipeActions, default: true)

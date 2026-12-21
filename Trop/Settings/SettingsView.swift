@@ -124,8 +124,7 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(glassFill, in: Capsule())
-        .overlay(Capsule().strokeBorder(glassBorder, lineWidth: 0.75))
+        .tropCapsuleSurface(interactive: true)
     }
 
     // MARK: - Profile Hero
@@ -166,8 +165,7 @@ struct SettingsView: View {
             }
         }
         .padding(14)
-        .background(glassFill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(glassBorder, lineWidth: 0.75))
+        .tropSurface(cornerRadius: 20)
     }
 
     // MARK: - Quick Toggles
@@ -235,13 +233,14 @@ struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            .background(
+            .tropSurface(cornerRadius: 16, interactive: true)
+            .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(isActive ? settings.accentColor.opacity(0.16) : glassFill)
+                    .fill(isActive ? settings.accentColor.opacity(0.16) : .clear)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(isActive ? settings.accentColor.opacity(0.45) : glassBorder, lineWidth: 0.85)
+                    .strokeBorder(isActive ? settings.accentColor.opacity(0.45) : .clear, lineWidth: 0.85)
             )
         }
         .buttonStyle(.plain)
@@ -350,8 +349,6 @@ struct SettingsView: View {
 
     // MARK: - Helpers
 
-    private var glassFill: Color { Color.themed(\.fill, else: Color(.systemGray5).opacity(0.45)) }
-    private var glassBorder: Color { Color.white.opacity(0.08) }
 
     private var rowDivider: some View {
         Divider()
@@ -369,8 +366,7 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 content()
             }
-            .background(glassFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(glassBorder, lineWidth: 0.75))
+            .tropSurface(cornerRadius: 18)
         }
     }
 
