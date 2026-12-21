@@ -552,6 +552,48 @@ final class SettingsStore {
         didSet { Self.defaults.set(hdSquareArtworkFallback, forKey: Keys.hdSquareArtworkFallback) }
     }
 
+    /// Prevents the screen from dimming or sleeping while LyricsView is open.
+    var keepScreenAwakeOnLyrics: Bool {
+        didSet { Self.defaults.set(keepScreenAwakeOnLyrics, forKey: Keys.keepScreenAwakeOnLyrics) }
+    }
+
+    /// Subtle haptic feedback on player controls.
+    var hapticsEnabled: Bool {
+        didSet { Self.defaults.set(hapticsEnabled, forKey: Keys.hapticsEnabled) }
+    }
+
+    /// Exports all `settings.*` keys from UserDefaults to pretty-printed JSON.
+    func exportSettingsJSON() -> Data? {
+        let all = Self.defaults.dictionaryRepresentation()
+        var filtered: [String: Any] = [:]
+        for (k, v) in all where k.hasPrefix("settings.") {
+            if JSONSerialization.isValidJSONObject([k: v]) {
+                filtered[k] = v
+            }
+        }
+        return try? JSONSerialization.data(withJSONObject: filtered, options: [.prettyPrinted, .sortedKeys])
+    }
+
+    /// Restores `settings.*` keys from a previously exported JSON backup.
+    @discardableResult
+    func importSettingsJSON(_ data: Data) -> Int {
+        guard let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return 0
+        }
+        var count = 0
+        for (k, v) in dict where k.hasPrefix("settings.") {
+            Self.defaults.set(v, forKey: k)
+            count += 1
+        }
+        keepScreenAwakeOnLyrics = Self.load(Keys.keepScreenAwakeOnLyrics, default: true)
+        hapticsEnabled = Self.load(Keys.hapticsEnabled, default: true)
+        hdSquareArtworkFallback = Self.load(Keys.hdSquareArtworkFallback, default: true)
+        if let offsets = Self.defaults.dictionary(forKey: Keys.perSongLyricsOffsets) as? [String: Double] {
+            perSongLyricsOffsets = offsets
+        }
+        return count
+    }
+
     // MARK: - Keys
 
     private enum Keys {
@@ -617,6 +659,8 @@ final class SettingsStore {
         static let canvasEnabled = "settings.canvasEnabled"
         static let canvasOverCellular = "settings.canvasOverCellular"
         static let hdSquareArtworkFallback = "settings.hdSquareArtworkFallback"
+        static let keepScreenAwakeOnLyrics = "settings.keepScreenAwakeOnLyrics"
+        static let hapticsEnabled = "settings.hapticsEnabled"
     }
 
     private static let defaults: UserDefaults = .standard
@@ -703,6 +747,8 @@ final class SettingsStore {
         canvasEnabled = Self.load(Keys.canvasEnabled, default: false)
         canvasOverCellular = Self.load(Keys.canvasOverCellular, default: false)
         hdSquareArtworkFallback = Self.load(Keys.hdSquareArtworkFallback, default: true)
+        keepScreenAwakeOnLyrics = Self.load(Keys.keepScreenAwakeOnLyrics, default: true)
+        hapticsEnabled = Self.load(Keys.hapticsEnabled, default: true)
         refreshPalette()
     }
 }
