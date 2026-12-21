@@ -21,16 +21,18 @@ struct ProgressBar: View {
             let elapsedWidth = max(0, min(width, width * CGFloat(progress)))
 
             ZStack(alignment: .leading) {
-                // Remaining track (unwatched)
+                // Remaining track
                 Capsule()
-                    .fill(.white.opacity(0.15))
-                    .frame(height: 6)
+                    .fill(.white.opacity(0.20))
+                    .frame(height: 8)
 
-                // Elapsed track (watched, marked)
+                // Elapsed track clipped cleanly inside the rounded bar
                 Capsule()
-                    .fill(.white.opacity(0.8))
-                    .frame(width: elapsedWidth, height: 6)
+                    .fill(.white.opacity(0.88))
+                    .frame(width: elapsedWidth, height: 8)
             }
+            .frame(height: 8)
+            .clipShape(Capsule())
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)

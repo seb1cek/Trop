@@ -425,18 +425,33 @@ struct LyricsView<ProgressSlider: View>: View {
 
     private var songInfoRow: some View {
         HStack(spacing: 12) {
-            if let uiImage = np.thumbnailUIImage {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 64, height: 64)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-            } else {
-                Image(systemName: "music.note")
-                    .font(.title2)
-                    .foregroundStyle(.white.opacity(0.4))
-                    .frame(width: 64, height: 64)
+            Button {
+                if settings.hapticsEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+                withAnimation(.spring(response: 0.46, dampingFraction: 0.86)) {
+                    showLyrics = false
+                }
+            } label: {
+                if let uiImage = np.thumbnailUIImage {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 64, height: 64)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                } else {
+                    Image(systemName: "music.note")
+                        .font(.title2)
+                        .foregroundStyle(.white.opacity(0.4))
+                        .frame(width: 64, height: 64)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(.white.opacity(0.08))
+                        )
+                }
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Return to main player")
 
             PlayerTitleBlock(title: np.title, artist: np.displayArtist)
 
