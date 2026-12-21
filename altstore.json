@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.17",
-          "buildVersion": "28",
-          "date": "2026-12-20T23:35:14Z",
-          "localizedDescription": "Nightly build #28: Resume restored track at saved timestamp on Play or Seek",
+          "version": "0.1.19",
+          "buildVersion": "30",
+          "date": "2026-12-21T00:11:23Z",
+          "localizedDescription": "Nightly build #30: Fix resolveWithRetry return type (PlaybackResult) in DownloadManager",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40758769,
+          "size": 40762964,
           "minOSVersion": "26.0"
         }
       ]
