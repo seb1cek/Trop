@@ -11,4 +11,5 @@ extension Log {
     static var blockList: AppLogger { make("BlockList", file: "services") }
     static var libraryOrganizer: AppLogger { make("LibraryOrganizer", file: "services") }
     static var personalization: AppLogger { make("Personalization", file: "services") }
+    static var listenBrainz: AppLogger { make("ListenBrainz", file: "services") }
 }

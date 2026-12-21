@@ -35,6 +35,14 @@ struct IntegrationsSettingsView: View {
                 ) {
                     SponsorBlockSettingsView()
                 }
+                SettingsNavigationRow(
+                    "ListenBrainz",
+                    icon: "waveform.path.ecg",
+                    tint: .orange,
+                    value: ListenBrainzConfig.shared.isEnabled && ListenBrainzConfig.shared.hasToken ? "On" : "Off"
+                ) {
+                    ListenBrainzSettingsView()
+                }
             } footer: {
                 Text("Connect external services to enhance your experience.")
             }

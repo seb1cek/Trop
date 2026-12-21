@@ -47,11 +47,13 @@ struct RecapSnapshot: Sendable {
     let hourBuckets: [Int]
     let peakHour: Int?
     let peakWeekday: String?
+    let syncedRemotePlays: Int
 
     static let empty = RecapSnapshot(
         title: "Recap", subtitle: "No plays yet", totalPlayTimeMs: 0, totalPlays: 0,
         uniqueSongs: 0, uniqueArtists: 0, topSongs: [], topArtists: [],
-        hourBuckets: Array(repeating: 0, count: 24), peakHour: nil, peakWeekday: nil
+        hourBuckets: Array(repeating: 0, count: 24), peakHour: nil, peakWeekday: nil,
+        syncedRemotePlays: 0
     )
 
     var totalMinutes: Int { Int(totalPlayTimeMs / 60_000) }
@@ -79,57 +81,195 @@ final class RecapViewModel {
         let now = Date()
         let (startDate, endDate, title, subtitle) = Self.dateRange(for: period, year: selectedYear, now: now, calendar: cal)
         do {
-            let result = try await db.read { db -> (RecapSnapshot, [Int]) in
+            let local = try await db.read { db -> ([Event], [String: SongEntity], [Int]) in
                 let allDates = try Date.fetchAll(db, sql: "SELECT timestamp FROM event")
                 let years = Set(allDates.map { cal.component(.year, from: $0) })
                     .union([cal.component(.year, from: now)]).sorted(by: >)
                 let events = try Event.filter(Column("timestamp") >= startDate && Column("timestamp") < endDate).fetchAll(db)
-                guard !events.isEmpty else {
-                    return (RecapSnapshot(title: title, subtitle: subtitle, totalPlayTimeMs: 0, totalPlays: 0,
-                                          uniqueSongs: 0, uniqueArtists: 0, topSongs: [], topArtists: [],
-                                          hourBuckets: Array(repeating: 0, count: 24), peakHour: nil, peakWeekday: nil), years)
-                }
                 let songMap = try DatabaseService.fetchSongMapByIds(Array(Set(events.map(\.songId))), db: db)
-                var totalPlayMs: Int64 = 0
-                var songCounts: [String: Int] = [:]; var songTimes: [String: Int64] = [:]
-                var artistCounts: [String: Int] = [:]; var artistTimes: [String: Int64] = [:]
-                var artistThumbs: [String: String] = [:]
-                var hours = Array(repeating: 0, count: 24); var weekdays: [Int: Int] = [:]
-                for event in events {
-                    let ms: Int64 = event.playTime > 0 ? event.playTime : Int64(songMap[event.songId]?.duration ?? 0) * 1000
-                    totalPlayMs += ms
-                    songCounts[event.songId, default: 0] += 1
-                    songTimes[event.songId, default: 0] += ms
-                    let h = cal.component(.hour, from: event.timestamp)
-                    if (0..<24).contains(h) { hours[h] += 1 }
-                    weekdays[cal.component(.weekday, from: event.timestamp), default: 0] += 1
-                    if let song = songMap[event.songId],
-                       let artist = song.artistName?.trimmingCharacters(in: .whitespacesAndNewlines), !artist.isEmpty {
-                        artistCounts[artist, default: 0] += 1
-                        artistTimes[artist, default: 0] += ms
-                        if artistThumbs[artist] == nil, let t = song.thumbnailUrl { artistThumbs[artist] = t }
-                    }
-                }
-                let topSongs = songCounts.keys.compactMap { sid -> RecapSongStat? in
-                    guard let song = songMap[sid] else { return nil }
-                    return RecapSongStat(song: song, playCount: songCounts[sid, default: 0], playTimeMs: songTimes[sid, default: 0])
-                }.sorted { $0.playTimeMs != $1.playTimeMs ? $0.playTimeMs > $1.playTimeMs : $0.playCount > $1.playCount }
-                let topArtists = artistCounts.keys.map {
-                    RecapArtistStat(name: $0, playCount: artistCounts[$0, default: 0], playTimeMs: artistTimes[$0, default: 0], thumbnailUrl: artistThumbs[$0])
-                }.sorted { $0.playTimeMs != $1.playTimeMs ? $0.playTimeMs > $1.playTimeMs : $0.playCount > $1.playCount }
-                let peakHour = hours.enumerated().max(by: { $0.element < $1.element }).flatMap { $0.element > 0 ? $0.offset : nil }
-                let peakWeekday = weekdays.max(by: { $0.value < $1.value }).flatMap { cal.weekdaySymbols.indices.contains($0.key - 1) ? cal.weekdaySymbols[$0.key - 1] : nil }
-                return (RecapSnapshot(title: title, subtitle: subtitle, totalPlayTimeMs: totalPlayMs, totalPlays: events.count,
-                                      uniqueSongs: songCounts.count, uniqueArtists: artistCounts.count,
-                                      topSongs: Array(topSongs.prefix(10)), topArtists: Array(topArtists.prefix(8)),
-                                      hourBuckets: hours, peakHour: peakHour, peakWeekday: peakWeekday), years)
+                return (events, songMap, years)
             }
-            availableYears = result.1; snapshot = result.0
+
+            let remoteListens: [RemoteListen]
+            if ListenBrainzConfig.shared.shouldSyncRecap {
+                let remoteStart = period == .allTime ? Date(timeIntervalSince1970: 0) : startDate
+                remoteListens = await ListenBrainzService.shared.fetchListens(from: remoteStart, to: min(endDate, now))
+            } else {
+                remoteListens = []
+            }
+
+            let merged = Self.buildSnapshot(
+                title: title,
+                subtitle: subtitle,
+                events: local.0,
+                songMap: local.1,
+                remoteListens: remoteListens,
+                calendar: cal
+            )
+            let remoteYears = remoteListens.map { cal.component(.year, from: $0.listenedAt) }
+            availableYears = Set(local.2).union(remoteYears).sorted(by: >)
+            snapshot = merged
         } catch {
             Log.historyView.error("Failed to build recap: \(error)")
             snapshot = .empty
         }
         isLoading = false
+    }
+
+    private static func normalizeTrackKey(_ title: String, _ artist: String?) -> String {
+        let t = title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let a = (artist ?? "").lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(t)|\(a)"
+    }
+
+    private static func buildSnapshot(
+        title: String,
+        subtitle: String,
+        events: [Event],
+        songMap initialSongMap: [String: SongEntity],
+        remoteListens: [RemoteListen],
+        calendar cal: Calendar
+    ) -> RecapSnapshot {
+        var songMap = initialSongMap
+        var localByKey: [String: SongEntity] = [:]
+        for song in songMap.values {
+            let key = normalizeTrackKey(song.title, song.artistName)
+            if localByKey[key] == nil { localByKey[key] = song }
+        }
+
+        // Index local timestamps for deduplicating remote scrobbles within +-120s
+        var localTimesByVideoId: [String: [TimeInterval]] = [:]
+        var localTimesByTrackKey: [String: [TimeInterval]] = [:]
+        for event in events {
+            let ts = event.timestamp.timeIntervalSince1970
+            localTimesByVideoId[event.songId, default: []].append(ts)
+            if let song = songMap[event.songId] {
+                localTimesByTrackKey[normalizeTrackKey(song.title, song.artistName), default: []].append(ts)
+            }
+        }
+
+        var totalPlayMs: Int64 = 0
+        var totalPlays = 0
+        var songCounts: [String: Int] = [:]
+        var songTimes: [String: Int64] = [:]
+        var artistCounts: [String: Int] = [:]
+        var artistTimes: [String: Int64] = [:]
+        var artistThumbs: [String: String] = [:]
+        var hours = Array(repeating: 0, count: 24)
+        var weekdays: [Int: Int] = [:]
+
+        func record(songId: String, timestamp: Date, playMs: Int64, artist: String?, thumb: String?) {
+            totalPlayMs += playMs
+            totalPlays += 1
+            songCounts[songId, default: 0] += 1
+            songTimes[songId, default: 0] += playMs
+            let h = cal.component(.hour, from: timestamp)
+            if (0..<24).contains(h) { hours[h] += 1 }
+            weekdays[cal.component(.weekday, from: timestamp), default: 0] += 1
+            if let artist = artist?.trimmingCharacters(in: .whitespacesAndNewlines), !artist.isEmpty {
+                artistCounts[artist, default: 0] += 1
+                artistTimes[artist, default: 0] += playMs
+                if artistThumbs[artist] == nil, let thumb { artistThumbs[artist] = thumb }
+            }
+        }
+
+        for event in events {
+            let song = songMap[event.songId]
+            let ms: Int64 = event.playTime > 0 ? event.playTime : Int64(song?.duration ?? 0) * 1000
+            record(songId: event.songId, timestamp: event.timestamp, playMs: ms, artist: song?.artistName, thumb: song?.thumbnailUrl)
+        }
+
+        var syncedRemotePlays = 0
+        for remote in remoteListens {
+            let ts = remote.listenedAt.timeIntervalSince1970
+            let key = normalizeTrackKey(remote.trackName, remote.artistName)
+            let isDupById = remote.videoId.map { vid in
+                localTimesByVideoId[vid]?.contains { abs($0 - ts) <= 120 } ?? false
+            } ?? false
+            let isDupByKey = localTimesByTrackKey[key]?.contains { abs($0 - ts) <= 120 } ?? false
+            if isDupById || isDupByKey { continue }
+
+            let resolvedSong: SongEntity
+            if let vid = remote.videoId, let existing = songMap[vid] {
+                resolvedSong = existing
+            } else if let existing = localByKey[key] {
+                resolvedSong = existing
+            } else {
+                let syntheticId = remote.videoId ?? "lb:\(key)"
+                let thumb = remote.videoId.map { ArtworkURLs.fallback(for: $0) }
+                let entity = SongEntity(
+                    id: syntheticId,
+                    title: remote.trackName,
+                    artistName: remote.artistName,
+                    albumName: remote.releaseName,
+                    duration: Int(remote.durationMs / 1000),
+                    thumbnailUrl: thumb,
+                    liked: false,
+                    totalPlayTime: 0,
+                    inLibrary: nil,
+                    libraryAddToken: "",
+                    libraryRemoveToken: "",
+                    isEpisode: false,
+                    isUploaded: false,
+                    isVideo: false,
+                    createDate: remote.listenedAt,
+                    modifyDate: remote.listenedAt
+                )
+                songMap[syntheticId] = entity
+                localByKey[key] = entity
+                resolvedSong = entity
+            }
+
+            syncedRemotePlays += 1
+            record(
+                songId: resolvedSong.id,
+                timestamp: remote.listenedAt,
+                playMs: remote.durationMs,
+                artist: resolvedSong.artistName ?? remote.artistName,
+                thumb: resolvedSong.thumbnailUrl
+            )
+        }
+
+        guard totalPlays > 0 else {
+            return RecapSnapshot(
+                title: title, subtitle: subtitle, totalPlayTimeMs: 0, totalPlays: 0,
+                uniqueSongs: 0, uniqueArtists: 0, topSongs: [], topArtists: [],
+                hourBuckets: Array(repeating: 0, count: 24), peakHour: nil, peakWeekday: nil,
+                syncedRemotePlays: 0
+            )
+        }
+
+        let topSongs = songCounts.keys.compactMap { sid -> RecapSongStat? in
+            guard let song = songMap[sid] else { return nil }
+            return RecapSongStat(song: song, playCount: songCounts[sid, default: 0], playTimeMs: songTimes[sid, default: 0])
+        }.sorted { $0.playTimeMs != $1.playTimeMs ? $0.playTimeMs > $1.playTimeMs : $0.playCount > $1.playCount }
+        let topArtists = artistCounts.keys.map { name in
+            RecapArtistStat(
+                name: name,
+                playCount: artistCounts[name, default: 0],
+                playTimeMs: artistTimes[name, default: 0],
+                thumbnailUrl: artistThumbs[name]
+            )
+        }.sorted { $0.playTimeMs != $1.playTimeMs ? $0.playTimeMs > $1.playTimeMs : $0.playCount > $1.playCount }
+        let peakHour = hours.enumerated().max(by: { $0.element < $1.element }).flatMap { $0.element > 0 ? $0.offset : nil }
+        let peakWeekday = weekdays.max(by: { $0.value < $1.value }).flatMap {
+            cal.weekdaySymbols.indices.contains($0.key - 1) ? cal.weekdaySymbols[$0.key - 1] : nil
+        }
+
+        return RecapSnapshot(
+            title: title,
+            subtitle: subtitle,
+            totalPlayTimeMs: totalPlayMs,
+            totalPlays: totalPlays,
+            uniqueSongs: songCounts.count,
+            uniqueArtists: artistCounts.count,
+            topSongs: Array(topSongs.prefix(10)),
+            topArtists: Array(topArtists.prefix(8)),
+            hourBuckets: hours,
+            peakHour: peakHour,
+            peakWeekday: peakWeekday,
+            syncedRemotePlays: syncedRemotePlays
+        )
     }
 
     private static let monthYearFormatter: DateFormatter = {
@@ -228,7 +368,7 @@ struct RecapView: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(vm.snapshot.totalHoursFormatted).font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(.white)
-                Text("listened across \(vm.snapshot.totalPlays) plays (stored locally)").font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                Text(playSourceSubtitle).font(.subheadline).foregroundStyle(.white.opacity(0.85))
             }
             HStack(spacing: 10) {
                 Button { showStorySheet = true } label: {
@@ -262,13 +402,27 @@ struct RecapView: View {
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
+    private var playSourceSubtitle: String {
+        if vm.snapshot.syncedRemotePlays > 0 {
+            return "listened across \(vm.snapshot.totalPlays) plays (incl. \(vm.snapshot.syncedRemotePlays) from ListenBrainz)"
+        }
+        if ListenBrainzConfig.shared.shouldSyncRecap {
+            return "listened across \(vm.snapshot.totalPlays) plays (synced with ListenBrainz)"
+        }
+        return "listened across \(vm.snapshot.totalPlays) plays (stored locally)"
+    }
+
     private var topSongsSection: some View {
-        let songsList = vm.snapshot.topSongs.map { SongItem(entity: $0.song) }
+        let songsList = vm.snapshot.topSongs
+            .filter { !$0.song.id.hasPrefix("lb:") }
+            .map { SongItem(entity: $0.song) }
         return VStack(alignment: .leading, spacing: 10) {
             Text("Top Songs").font(.title3.weight(.bold))
             ForEach(Array(vm.snapshot.topSongs.enumerated()), id: \.element.id) { idx, stat in
+                let isPlayable = !stat.song.id.hasPrefix("lb:")
                 let item = SongItem(entity: stat.song)
                 Button {
+                    guard isPlayable else { return }
                     PlaybackQueue.play(item, in: songsList, log: Log.historyView, context: "Recap play")
                 } label: {
                     HStack(spacing: 12) {
