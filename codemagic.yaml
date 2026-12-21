@@ -6,6 +6,7 @@ workflows:
     triggering:
       events:
         - push
+      cancel_previous_builds: true
       branch_patterns:
         - pattern: main
           include: true
