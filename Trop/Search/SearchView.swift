@@ -41,6 +41,11 @@ struct SearchView: View {
                     submit(nil)
                 }
             }
+            .onChange(of: downloadManager.isOffline) { _, isOffline in
+                if isOffline {
+                    offlineOnly = true
+                }
+            }
             .onChange(of: pendingRoute) { _, route in
                 if let route {
                     router.searchPath.append(route)
@@ -48,6 +53,9 @@ struct SearchView: View {
                 }
             }
             .onAppear {
+                if downloadManager.isOffline {
+                    offlineOnly = true
+                }
                 viewModel.loadSearchHistory()
                 focusIfSearchTab()
             }
