@@ -423,10 +423,14 @@ final class NowPlaying {
         self.artist = cleanArtistDisplay(artist ?? "")
         self.albumTitle = album ?? ""
         self.pendingRestoreSeek = nil
-        self.currentTime = 0
-        self.duration = 0
-        if SettingsStore.shared.persistQueue {
-            UserDefaults.standard.set(0.0, forKey: Self.positionKey)
+        if let restoreAt = PlayerController.shared.restoreResumeAt {
+            self.currentTime = restoreAt
+        } else {
+            self.currentTime = 0
+            self.duration = 0
+            if SettingsStore.shared.persistQueue {
+                UserDefaults.standard.set(0.0, forKey: Self.positionKey)
+            }
         }
         self.videoId = videoId
         self.hasVideo = false
