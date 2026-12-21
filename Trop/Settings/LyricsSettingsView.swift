@@ -43,6 +43,13 @@ struct LyricsSettingsView: View {
                 } label: {
                     Label("Provider Order", systemImage: "list.number")
                 }
+                SettingsToggleRow(
+                    "Keep Screen Awake",
+                    icon: "sun.max",
+                    isOn: $settings.keepScreenAwakeOnLyrics
+                )
+            } footer: {
+                Text("Prevents your display from sleeping while viewing lyrics.")
             }
         }
         .navigationTitle("Lyrics")
