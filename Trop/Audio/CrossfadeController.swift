@@ -312,10 +312,14 @@ final class CrossfadeController {
             base: PlayerController.shared.audioFilterChain,
             automixStyle: plan.automixStyle
         )
+        let staticBeatSpeed: Double = {
+            guard plan.automixStyle != .tapeStop, let r = plan.beatMatchRatio else { return 1.0 }
+            return min(1.05, max(0.95, r))
+        }()
         tail.load(
             url: plan.url,
             start: plan.fadeStart,
-            sound: TailSound(filters: tailFilters, pitch: pitch),
+            sound: TailSound(filters: tailFilters, pitch: pitch, speed: staticBeatSpeed),
             volume: Self.mpvVolume(gain: 1),
             token: token
         )
@@ -354,16 +358,15 @@ final class CrossfadeController {
         }
         let fade = min(plan.fade, plan.end - position)
 
-        // Start the primed tail FIRST and wait briefly for it to confirm unpause/playback before muting main
+        // Start the primed tail FIRST and wait for CoreAudio to actually advance time-pos before muting main
         let startSeq = tail.start(at: position, volume: Self.mpvVolume(gain: 1))
         let handoffToken = prime.token
         triggerTask = Task { [weak self] in
-            // Poll cached lock-protected tail state (never blocks main thread) for up to 250ms
-            for step in 0..<10 {
+            for step in 0..<14 {
                 try? await Task.sleep(for: .milliseconds(25))
                 guard !Task.isCancelled, let self else { return }
                 guard case .primed(let currentPrime) = self.phase, currentPrime.token == handoffToken else { return }
-                if self.tail.hasStartedPlaying(since: startSeq) || step == 9 {
+                if self.tail.hasAudioAdvanced(since: startSeq) || step == 13 {
                     self.completeTriggerHandoff(plan: plan, fade: fade)
                     return
                 }
@@ -436,7 +439,9 @@ final class CrossfadeController {
         let tailDone = remaining <= 0.05 || tailState.isAtEnd
         let outRatio = min(1, max(0, remaining / fade.fade))
         let outProgress = 1 - outRatio
-        mixProgress = outProgress
+        if abs(outProgress - mixProgress) >= 0.04 || tailDone {
+            mixProgress = outProgress
+        }
 
         let outGain: Double = if tailDone {
             0
@@ -460,10 +465,10 @@ final class CrossfadeController {
         if !tailDone {
             switch fade.automixStyle {
             case .club:
-                // Stage 1: sub-bass swap (0 -> -18 dB)
+                // Stage 1: sub-bass swap (0 -> -18 dB), throttled to avoid filter command bursts
                 let swapT = min(1, max(0, (outProgress - 0.10) / 0.55))
                 let targetDb = -18.0 * swapT
-                if fade.lastOutFilterParam.map({ abs($0 - targetDb) >= 0.5 }) ?? true {
+                if fade.lastOutFilterParam.map({ abs($0 - targetDb) >= 1.2 }) ?? true {
                     tail.sendFilterCommand(label: "automix_out", command: "g", arg: String(format: "%.1f", targetDb))
                     fade.lastOutFilterParam = targetDb
                 }
@@ -471,14 +476,14 @@ final class CrossfadeController {
                 if outProgress >= 0.45 {
                     let washT = min(1, max(0, (outProgress - 0.45) / 0.55))
                     let washHz = 18000.0 * pow(2200.0 / 18000.0, washT)
-                    if fade.lastInFilterParam.map({ abs($0 - washHz) >= 200 }) ?? true {
+                    if fade.lastInFilterParam.map({ abs($0 - washHz) >= 450 }) ?? true {
                         tail.sendFilterCommand(label: "automix_wash", command: "f", arg: String(format: "%.0f", washHz))
                         fade.lastInFilterParam = washHz
                     }
                 }
             case .smooth:
                 let targetHz = 18000.0 * pow(1200.0 / 18000.0, outProgress)
-                if fade.lastOutFilterParam.map({ abs($0 - targetHz) >= 150 }) ?? true {
+                if fade.lastOutFilterParam.map({ abs($0 - targetHz) >= 400 }) ?? true {
                     tail.sendFilterCommand(label: "automix_out", command: "f", arg: String(format: "%.0f", targetHz))
                     fade.lastOutFilterParam = targetHz
                 }
@@ -487,22 +492,13 @@ final class CrossfadeController {
                 if outProgress >= 0.55 {
                     let brakeT = min(1, max(0, (outProgress - 0.55) / 0.45))
                     let targetSpeed = max(0.35, 1.0 - 0.65 * brakeT)
-                    if fade.lastOutFilterParam.map({ abs($0 - targetSpeed) >= 0.04 }) ?? true {
+                    if fade.lastOutFilterParam.map({ abs($0 - targetSpeed) >= 0.06 }) ?? true {
                         tail.setTapeSpeed(targetSpeed)
                         fade.lastOutFilterParam = targetSpeed
                     }
                 }
             case .echoOut, .quick, .smart, nil:
                 break
-            }
-
-            // Pitch-preserving BPM beat-match ramp on the outgoing tail (except tapeStop)
-            if fade.automixStyle != .tapeStop, let targetRatio = fade.beatMatchRatio {
-                let targetSpeed = 1.0 + (targetRatio - 1.0) * outProgress
-                if fade.lastSpeedParam.map({ abs($0 - targetSpeed) >= 0.015 }) ?? true {
-                    tail.setBeatMatchSpeed(targetSpeed)
-                    fade.lastSpeedParam = targetSpeed
-                }
             }
         }
 
@@ -662,6 +658,7 @@ private enum TailEvent: Sendable {
 private struct TailSound: Sendable {
     let filters: String
     let pitch: Double
+    let speed: Double
 }
 
 /// The second mpv instance; mpv calls go through a serial queue, observed state is cached behind a lock so the main thread never blocks
@@ -672,8 +669,11 @@ private final class CrossfadeTail: @unchecked Sendable {
         var isPaused = true
         var startSeq = 0
         var lastStartedSeq = -1
+        var startBaselinePos: TimeInterval?
+        var audioAdvancedSeq = -1
         var lastSentVolume: Double?
-        var lastPositionUpdate: TimeInterval?
+        var pendingToken = 0
+        var hasLoadedFile = false
     }
 
     private let queue = DispatchQueue(label: "com.686udjie.Trop.crossfadeTail")
@@ -682,8 +682,6 @@ private final class CrossfadeTail: @unchecked Sendable {
     private let onEvent: @Sendable (TailEvent) -> Void
     /// Written once on `queue`; the mpv client API is thread-safe
     private var handle: OpaquePointer?
-    private var pendingToken = 0
-    private var hasLoadedFile = false
 
     init(onEvent: @escaping @Sendable (TailEvent) -> Void) {
         self.onEvent = onEvent
@@ -702,15 +700,14 @@ private final class CrossfadeTail: @unchecked Sendable {
             $0.isAtEnd = false
             $0.isPaused = true
             $0.lastSentVolume = volume
-            $0.lastPositionUpdate = nil
+            $0.pendingToken = token
         }
         queue.async { [weak self] in
             guard let self, let mpv = self.ensureHandle() else { return }
-            self.pendingToken = token
             mpv_set_property_string(mpv, "pause", "yes")
             mpv_set_property_string(mpv, "af", sound.filters)
-            var normalSpeed = 1.0
-            mpv_set_property(mpv, "speed", MPV_FORMAT_DOUBLE, &normalSpeed)
+            var tailSpeed = sound.speed
+            mpv_set_property(mpv, "speed", MPV_FORMAT_DOUBLE, &tailSpeed)
             mpv_set_property_string(mpv, "audio-pitch-correction", "yes")
             var pitchValue = sound.pitch
             mpv_set_property(mpv, "pitch", MPV_FORMAT_DOUBLE, &pitchValue)
@@ -732,7 +729,7 @@ private final class CrossfadeTail: @unchecked Sendable {
             s.startSeq += 1
             s.isAtEnd = false
             s.lastSentVolume = volume
-            s.lastPositionUpdate = nil
+            s.startBaselinePos = s.position
             return s.startSeq
         }
         queue.async { [weak self] in
@@ -741,10 +738,14 @@ private final class CrossfadeTail: @unchecked Sendable {
             mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &vol)
             var current = Double(0)
             let gotPos = mpv_get_property(mpv, "time-pos", MPV_FORMAT_DOUBLE, &current) >= 0
-            // Avoid expensive exact seeks on HTTPS streams unless drift is clearly audible
-            if gotPos && abs(current - position) > 0.35 {
+            // Avoid expensive seeks on HTTPS streams unless drift is over 1.2s
+            if gotPos && abs(current - position) > 1.2 {
                 let args = ["seek", String(format: "%.3f", position), "absolute"]
                 _ = args.withUnsafeCArg { mpv_command(mpv, $0) }
+                current = position
+            }
+            self.withState {
+                $0.startBaselinePos = gotPos ? current : position
             }
             mpv_set_property_string(mpv, "pause", "no")
             self.withState {
@@ -755,13 +756,13 @@ private final class CrossfadeTail: @unchecked Sendable {
         return seq
     }
 
-    func hasStartedPlaying(since seq: Int) -> Bool {
-        withState { $0.lastStartedSeq >= seq && !$0.isPaused }
+    func hasAudioAdvanced(since seq: Int) -> Bool {
+        withState { $0.audioAdvancedSeq >= seq }
     }
 
     func setVolume(_ volume: Double) {
         let shouldSend = withState { s -> Bool in
-            if let last = s.lastSentVolume, abs(last - volume) < 0.5 {
+            if let last = s.lastSentVolume, abs(last - volume) < 1.5 {
                 return false
             }
             s.lastSentVolume = volume
@@ -832,6 +833,7 @@ private final class CrossfadeTail: @unchecked Sendable {
         mpv_set_option_string(mpv, "hwdec", "no")
         // Never request exclusive audio on the tail: sharing the iOS audio session prevents CoreAudio stalls
         mpv_set_option_string(mpv, "audio-exclusive", "no")
+        mpv_set_option_string(mpv, "audio-buffer", "0.15")
         // Never close the audio output (see CrossfadeController)
         mpv_set_option_string(mpv, "idle", "yes")
         mpv_set_option_string(mpv, "keep-open", "always")
@@ -869,9 +871,9 @@ private final class CrossfadeTail: @unchecked Sendable {
             guard let event = mpv_wait_event(mpv, 1) else { continue }
             switch event.pointee.event_id {
             case MPV_EVENT_FILE_LOADED:
-                let token = queue.sync { () -> Int in
-                    hasLoadedFile = true
-                    return pendingToken
+                let token = withState { s -> Int in
+                    s.hasLoadedFile = true
+                    return s.pendingToken
                 }
                 onEvent(.loaded(token: token))
             case MPV_EVENT_AUDIO_RECONFIG:
@@ -880,7 +882,7 @@ private final class CrossfadeTail: @unchecked Sendable {
                 guard let data = event.pointee.data else { break }
                 let endFile = data.load(as: mpv_event_end_file.self)
                 if endFile.reason == MPV_END_FILE_REASON_ERROR {
-                    onEvent(.failed(token: queue.sync { pendingToken }))
+                    onEvent(.failed(token: withState { $0.pendingToken }))
                 }
             case MPV_EVENT_PROPERTY_CHANGE:
                 guard let prop = event.pointee.data?.load(as: mpv_event_property.self),
@@ -890,9 +892,12 @@ private final class CrossfadeTail: @unchecked Sendable {
                 switch propName {
                 case "time-pos":
                     if prop.format == MPV_FORMAT_DOUBLE, let pos = prop.data?.load(as: Double.self) {
-                        withState {
-                            $0.position = pos
-                            $0.lastPositionUpdate = pos
+                        withState { s in
+                            s.position = pos
+                            if !s.isPaused, s.lastStartedSeq == s.startSeq,
+                               let base = s.startBaselinePos, pos > base + 0.02 {
+                                s.audioAdvancedSeq = s.startSeq
+                            }
                         }
                     }
                 case "eof-reached":
@@ -907,9 +912,9 @@ private final class CrossfadeTail: @unchecked Sendable {
                     guard prop.format == MPV_FORMAT_FLAG,
                           prop.data?.load(as: Int32.self) == 1
                     else { break }
-                    let hadFile = queue.sync { () -> Bool in
-                        let had = hasLoadedFile
-                        hasLoadedFile = false
+                    let hadFile = withState { s -> Bool in
+                        let had = s.hasLoadedFile
+                        s.hasLoadedFile = false
                         return had
                     }
                     if hadFile { onEvent(.wentIdle) }

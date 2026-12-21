@@ -596,11 +596,18 @@ extension PlayerController {
 
     /// Sets mpv output volume without changing the user's saved volume setting.
     /// Used by the sleep timer fade-out.
+    private var lastAppliedOutputVolume: Double = -1
+
     func setOutputVolume(_ volume: Double) {
         let vol = volume.clamped01
-        withMpv { mpv in
-            var val = Double(vol * 100)
-            mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &val)
+        guard abs(vol - lastAppliedOutputVolume) >= 0.005 else { return }
+        lastAppliedOutputVolume = vol
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            _ = await self.withMpvAsync { mpv in
+                var val = Double(vol * 100)
+                mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &val)
+            }
         }
     }
 
