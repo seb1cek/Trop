@@ -7,11 +7,14 @@
 
 import GRDB
 import SwiftUI
+import UIKit
 
 enum RecapPeriod: String, CaseIterable, Identifiable, Sendable {
-    case thisMonth = "This Month"
-    case lastMonth = "Last Month"
-    case year = "Year Wrapped"
+    case thisWeek = "Week"
+    case thisMonth = "Month"
+    case lastMonth = "Last Mo."
+    case year = "Year"
+    case allTime = "All Time"
     var id: String { rawValue }
 }
 
@@ -134,6 +137,9 @@ final class RecapViewModel {
         fmt.locale = Locale(identifier: "en_US_POSIX")
         fmt.dateFormat = "LLLL yyyy"
         switch period {
+        case .thisWeek:
+            let start = cal.date(byAdding: .day, value: -7, to: now) ?? now
+            return (start, cal.date(byAdding: .day, value: 1, to: now) ?? now, "Weekly Recap", "Last 7 Days")
         case .thisMonth:
             let start = cal.date(from: cal.dateComponents([.year, .month], from: now)) ?? now
             return (start, cal.date(byAdding: .month, value: 1, to: start) ?? now, "Monthly Recap", fmt.string(from: start))
@@ -144,6 +150,8 @@ final class RecapViewModel {
         case .year:
             let start = cal.date(from: DateComponents(year: year, month: 1, day: 1)) ?? now
             return (start, cal.date(byAdding: .year, value: 1, to: start) ?? now, "\(year) Wrapped", "Your Year in Music")
+        case .allTime:
+            return (Date.distantPast, Date.distantFuture, "All-Time Recap", "Everything You've Played")
         }
     }
 }
@@ -151,6 +159,8 @@ final class RecapViewModel {
 struct RecapView: View {
     @State private var vm = RecapViewModel()
     @State private var showStorySheet = false
+    @State private var shareCardImage: UIImage?
+    @State private var showShareCardSheet = false
 
     var body: some View {
         ScrollView {
@@ -191,6 +201,11 @@ struct RecapView: View {
         .navigationTitle("Recap")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $showStorySheet) { RecapStorySheet(snapshot: vm.snapshot) }
+        .sheet(isPresented: $showShareCardSheet) {
+            if let img = shareCardImage {
+                ActivityShareSheet(items: [img])
+            }
+        }
         .onChange(of: vm.period) { _, _ in Task { await vm.load() } }
         .onChange(of: vm.selectedYear) { _, _ in if vm.period == .year { Task { await vm.load() } } }
         .task { await vm.load() }
@@ -210,11 +225,19 @@ struct RecapView: View {
                 Text(vm.snapshot.totalHoursFormatted).font(.system(size: 40, weight: .heavy, design: .rounded)).foregroundStyle(.white)
                 Text("listened across \(vm.snapshot.totalPlays) plays (stored locally)").font(.subheadline).foregroundStyle(.white.opacity(0.85))
             }
-            Button { showStorySheet = true } label: {
-                Label("Play Story Highlights", systemImage: "play.fill")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.black)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Color.white, in: Capsule())
+            HStack(spacing: 10) {
+                Button { showStorySheet = true } label: {
+                    Label("Play Story", systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.black)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Color.white, in: Capsule())
+                }
+                Button { renderAndShareRecapCard() } label: {
+                    Label("Share Card", systemImage: "square.and.arrow.up")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(Color.white.opacity(0.22), in: Capsule())
+                }
             }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)
@@ -328,6 +351,130 @@ struct RecapView: View {
             RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.gray.opacity(0.25))
                 .frame(width: size, height: size).overlay(Image(systemName: "music.note").foregroundStyle(.secondary))
         }
+    }
+
+    @MainActor
+    private func renderAndShareRecapCard() {
+        let card = RecapShareCardCanvas(snapshot: vm.snapshot, isWrapped: vm.period == .year || vm.period == .allTime)
+            .frame(width: 380)
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = 3.0
+        if let image = renderer.uiImage {
+            shareCardImage = image
+            showShareCardSheet = true
+        }
+    }
+}
+
+private struct RecapShareCardCanvas: View {
+    let snapshot: RecapSnapshot
+    let isWrapped: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(snapshot.title.uppercased())
+                        .font(.caption.weight(.bold))
+                        .tracking(1.4)
+                        .foregroundStyle(.white.opacity(0.8))
+                    Text(snapshot.subtitle)
+                        .font(.title2.weight(.heavy))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                Image(systemName: isWrapped ? "sparkles" : "waveform")
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(.white.opacity(0.9))
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(snapshot.totalHoursFormatted)
+                    .font(.system(size: 46, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                Text("\(snapshot.totalPlays) plays · \(snapshot.uniqueSongs) tracks · \(snapshot.uniqueArtists) artists")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+
+            if !snapshot.topSongs.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("TOP TRACKS")
+                        .font(.caption2.weight(.bold))
+                        .tracking(1.2)
+                        .foregroundStyle(.white.opacity(0.75))
+                    ForEach(Array(snapshot.topSongs.prefix(3).enumerated()), id: \.element.id) { idx, stat in
+                        HStack(spacing: 10) {
+                            Text("#\(idx + 1)")
+                                .font(.subheadline.weight(.heavy).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.8))
+                                .frame(width: 26, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(stat.song.title)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                Text(stat.song.artistName ?? "Unknown Artist")
+                                    .font(.caption)
+                                    .foregroundStyle(.white.opacity(0.75))
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Text("\(stat.playCount)x")
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
+                    }
+                }
+                .padding(14)
+                .background(Color.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+
+            if let topArtist = snapshot.topArtists.first {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("TOP ARTIST")
+                            .font(.caption2.weight(.bold))
+                            .tracking(1.2)
+                            .foregroundStyle(.white.opacity(0.75))
+                        Text(topArtist.name)
+                            .font(.headline.weight(.heavy))
+                            .foregroundStyle(.white)
+                    }
+                    Spacer()
+                    if let peak = snapshot.peakHour {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("PEAK HOUR")
+                                .font(.caption2.weight(.bold))
+                                .tracking(1.2)
+                                .foregroundStyle(.white.opacity(0.75))
+                            Text(String(format: "%02d:00", peak))
+                                .font(.headline.weight(.heavy).monospacedDigit())
+                                .foregroundStyle(.white)
+                        }
+                    }
+                }
+            }
+
+            HStack {
+                Image(systemName: "waveform")
+                    .font(.caption.weight(.bold))
+                Text("Trop")
+                    .font(.caption.weight(.bold))
+                    .tracking(1)
+                Spacer()
+            }
+            .foregroundStyle(.white.opacity(0.6))
+        }
+        .padding(24)
+        .background(
+            LinearGradient(
+                colors: isWrapped ? [.purple, .pink, .orange] : [.indigo, .blue, .teal],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
+        )
     }
 }
 

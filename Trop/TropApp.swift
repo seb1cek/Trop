@@ -10,6 +10,7 @@ import SwiftUI
 
 @main
 struct TropApp: App {
+    @UIApplicationDelegateAdaptor(TropAppDelegate.self) private var appDelegate
     @State private var settings = SettingsStore.shared
 
     init() {
@@ -28,6 +29,7 @@ struct TropApp: App {
         Task(priority: .utility) { await LyricsService.shared.pruneStored() }
         Task { @MainActor in await BlockList.shared.load() }
         Task { @MainActor in SmartOfflineCache.shared.syncOnLaunchIfEnabled() }
+        Task { @MainActor in PerDeviceEQManager.shared.startObserving() }
         // Warm up the PoToken WebView early so the first song doesn't wait on it
         Task(priority: .utility) {
             try? await Task.sleep(for: .seconds(1))

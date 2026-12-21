@@ -16,6 +16,8 @@ struct ContentView: View {
     @State private var previousTab = SettingsStore.shared.defaultTab
     @State private var isExpanded = false
     @State private var showSongRecognizer = false
+    @State private var showDrivingMode = false
+    @State private var lastShakeDate: Date = .distantPast
     @State private var scrollState = MiniPlayerScrollState()
     private let selectionChrome = SelectionChromeState.shared
 
@@ -52,7 +54,15 @@ struct ContentView: View {
                 }
             }
             .environment(scrollState)
-        .onAppear { AppRouter.shared.selectedTabIndex = selectedTab }
+        .onAppear {
+            AppRouter.shared.selectedTabIndex = selectedTab
+            QuickActionsManager.shared.consumePendingIfNeeded()
+        }
+        .onReceive(AppRouter.shared.$selectedTabIndex) { newTab in
+            if selectedTab != newTab {
+                selectedTab = newTab
+            }
+        }
         .onChange(of: selectedTab) { _, newValue in
             if newValue != 3 {
                 previousTab = newValue
@@ -76,8 +86,17 @@ struct ContentView: View {
         .onReceive(AppRouter.shared.$songRecognizerToken.dropFirst()) { _ in
             showSongRecognizer = true
         }
+        .onReceive(AppRouter.shared.$drivingModeToken.dropFirst()) { _ in
+            showDrivingMode = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .tropDeviceDidShake)) { _ in
+            handleShakeGesture()
+        }
         .sheet(isPresented: $showSongRecognizer) {
             SongRecognizerSheet()
+        }
+        .fullScreenCover(isPresented: $showDrivingMode) {
+            DrivingModeView()
         }
         .simultaneousGesture(backSwipeGesture)
     }
@@ -151,6 +170,28 @@ struct ContentView: View {
             } label: {
                 tabLabel("Search", systemImage: "magnifyingglass")
             }
+        }
+    }
+
+    private func handleShakeGesture() {
+        let action = settings.shakeAction
+        guard action != .off, nowPlaying.isBarPresented else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastShakeDate) >= 1.5 else { return }
+        lastShakeDate = now
+
+        if settings.hapticsEnabled {
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }
+        switch action {
+        case .off:
+            break
+        case .skipNext:
+            if nowPlaying.hasNext {
+                nowPlaying.playNext()
+            }
+        case .shuffleQueue:
+            nowPlaying.shuffleQueue()
         }
     }
 

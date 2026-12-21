@@ -11,6 +11,22 @@ protocol SettingsOption: CaseIterable, Hashable, Identifiable, RawRepresentable 
     var displayName: String { get }
 }
 
+enum ShakeAction: String, CaseIterable, Identifiable, SettingsOption {
+    case off
+    case skipNext
+    case shuffleQueue
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .off: return "Off"
+        case .skipNext: return "Skip to Next Track"
+        case .shuffleQueue: return "Shuffle Queue"
+        }
+    }
+}
+
 enum AutomixStyle: String, CaseIterable, Identifiable, SettingsOption {
     case smart
     case club
@@ -434,6 +450,38 @@ final class SettingsStore {
         didSet { Self.defaults.set(artworkSwipeNavigation, forKey: Keys.artworkSwipeNavigation) }
     }
 
+    var rowSwipeActions: Bool {
+        didSet { Self.defaults.set(rowSwipeActions, forKey: Keys.rowSwipeActions) }
+    }
+
+    var shakeAction: ShakeAction {
+        didSet { Self.defaults.set(shakeAction.rawValue, forKey: Keys.shakeAction) }
+    }
+
+    var perDeviceEQEnabled: Bool {
+        didSet { Self.defaults.set(perDeviceEQEnabled, forKey: Keys.perDeviceEQEnabled) }
+    }
+
+    func deviceEQProfile(for category: AudioOutputCategory) -> DeviceEQProfile? {
+        guard let data = Self.defaults.data(forKey: Keys.deviceEQProfiles),
+              let map = try? JSONDecoder().decode([String: DeviceEQProfile].self, from: data) else {
+            return nil
+        }
+        return map[category.rawValue]
+    }
+
+    func setDeviceEQProfile(_ profile: DeviceEQProfile, for category: AudioOutputCategory) {
+        var map: [String: DeviceEQProfile] = [:]
+        if let data = Self.defaults.data(forKey: Keys.deviceEQProfiles),
+           let existing = try? JSONDecoder().decode([String: DeviceEQProfile].self, from: data) {
+            map = existing
+        }
+        map[category.rawValue] = profile
+        if let encoded = try? JSONEncoder().encode(map) {
+            Self.defaults.set(encoded, forKey: Keys.deviceEQProfiles)
+        }
+    }
+
     // MARK: - Content
 
     var hideExplicit: Bool {
@@ -661,6 +709,10 @@ final class SettingsStore {
         static let hdSquareArtworkFallback = "settings.hdSquareArtworkFallback"
         static let keepScreenAwakeOnLyrics = "settings.keepScreenAwakeOnLyrics"
         static let hapticsEnabled = "settings.hapticsEnabled"
+        static let rowSwipeActions = "settings.rowSwipeActions"
+        static let shakeAction = "settings.shakeAction"
+        static let perDeviceEQEnabled = "settings.perDeviceEQEnabled"
+        static let deviceEQProfiles = "settings.deviceEQProfiles"
     }
 
     private static let defaults: UserDefaults = .standard
@@ -749,6 +801,9 @@ final class SettingsStore {
         hdSquareArtworkFallback = Self.load(Keys.hdSquareArtworkFallback, default: true)
         keepScreenAwakeOnLyrics = Self.load(Keys.keepScreenAwakeOnLyrics, default: true)
         hapticsEnabled = Self.load(Keys.hapticsEnabled, default: true)
+        rowSwipeActions = Self.load(Keys.rowSwipeActions, default: true)
+        shakeAction = Self.loadEnum(Keys.shakeAction, default: .off)
+        perDeviceEQEnabled = Self.load(Keys.perDeviceEQEnabled, default: false)
         refreshPalette()
     }
 }

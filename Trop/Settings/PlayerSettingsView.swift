@@ -84,10 +84,12 @@ struct PlayerSettingsView: View {
 
             Section {
                 SettingsToggleRow("Swipe Artwork to Skip", icon: "hand.draw", isOn: $settings.artworkSwipeNavigation)
+                SettingsToggleRow("Swipe Song Rows", icon: "hand.point.right", isOn: $settings.rowSwipeActions)
+                SettingsPickerRow("Shake Gesture", icon: "iphone.gen3.radiowaves.left.and.right", selection: $settings.shakeAction)
             } header: {
                 Text("Gestures")
             } footer: {
-                Text("Swipe left or right on the artwork in the full player to play the next or previous song.")
+                Text("Swipe right on any song row for Play Next, or swipe left to Like or Download. Shake your iPhone to skip or shuffle.")
             }
         }
         .navigationTitle("Player")

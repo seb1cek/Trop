@@ -20,6 +20,8 @@ struct LyricsView<ProgressSlider: View>: View {
     @State private var lines: [LyricLine] = []
     @State private var activeIndex: Int = 0
     @State private var showSongMenu = false
+    @State private var showShareCard = false
+    @State private var shareCardInitialIndex = 0
     @State private var ringGaps: [Int: InstrumentalGap] = [:]
     @State private var activeGapAfterIndex: Int?
     @State private var romanizedLines: [String?] = []
@@ -57,7 +59,13 @@ struct LyricsView<ProgressSlider: View>: View {
         .ignoresSafeArea(edges: .bottom)
         .simultaneousGesture(swipeBackGesture)
         .sheet(isPresented: $showSongMenu) {
-            LyricsMenuSheet()
+            LyricsMenuSheet(onShareCard: {
+                shareCardInitialIndex = activeIndex
+                showShareCard = true
+            })
+        }
+        .sheet(isPresented: $showShareCard) {
+            LyricsShareCardSheet(lines: lines, initialIndex: shareCardInitialIndex)
         }
         .task(id: np.videoId) { await loadLyrics() }
         // The playback-time read lives in this zero-size child, so only it
@@ -314,6 +322,14 @@ struct LyricsView<ProgressSlider: View>: View {
                     color: intervalIndicatorColor
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.6)))
+            }
+        }
+        .contextMenu {
+            Button {
+                shareCardInitialIndex = index
+                showShareCard = true
+            } label: {
+                Label("Share Lyric Card", systemImage: "square.and.arrow.up")
             }
         }
         .animation(.easeInOut(duration: 0.2), value: showRing)

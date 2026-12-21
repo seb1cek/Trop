@@ -12,12 +12,16 @@ import SwiftUI
 struct EqualizerView: View {
     @Environment(\.settingsStore) private var settings
     @State private var dragIndex: Int?
+    private let deviceEQ = PerDeviceEQManager.shared
 
     var body: some View {
         @Bindable var settings = settings
 
         ScrollView {
-            VStack(spacing: 24) {
+            VStack(spacing: 20) {
+                perDeviceEQCard(settings: settings)
+                    .padding(.horizontal, 20)
+
                 equalizerCard(settings: settings)
                     .padding(.horizontal, 20)
 
@@ -28,6 +32,55 @@ struct EqualizerView: View {
         .themedBackground(grouped: true)
         .navigationTitle("Equalizer")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // MARK: - Per-Device EQ
+
+    private func perDeviceEQCard(settings: SettingsStore) -> some View {
+        @Bindable var settings = settings
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: deviceEQ.activeCategory.systemImage)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(settings.accentColor)
+                    .frame(width: 28)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Per-Device EQ")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Active: \(deviceEQ.activePortName) (\(deviceEQ.activeCategory.displayName))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Toggle("", isOn: $settings.perDeviceEQEnabled)
+                    .labelsHidden()
+            }
+
+            if settings.perDeviceEQEnabled {
+                Text("Changes automatically save for \(deviceEQ.activeCategory.displayName) and switch when your audio output changes.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.themed(\.groupedRow, else: Color(.secondarySystemGroupedBackground)))
+        )
+        .onChange(of: settings.perDeviceEQEnabled) { _, enabled in
+            if enabled {
+                deviceEQ.refreshCurrentRoute()
+                if settings.deviceEQProfile(for: deviceEQ.activeCategory) != nil {
+                    deviceEQ.applyProfile(for: deviceEQ.activeCategory)
+                } else {
+                    deviceEQ.saveCurrentEQToActiveDevice()
+                }
+            }
+        }
     }
 
     // MARK: - Graph
@@ -65,9 +118,12 @@ struct EqualizerView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(Color.themed(\.groupedRow, else: Color(.secondarySystemGroupedBackground)))
         )
-        .onChange(of: settings.equalizerEnabled) { _, enabled in
-            _ = enabled
+        .onChange(of: settings.equalizerEnabled) { _, _ in
             PlayerController.shared.applyPlaybackSettings()
+            deviceEQ.saveCurrentEQToActiveDevice()
+        }
+        .onChange(of: settings.equalizerGains) { _, _ in
+            deviceEQ.saveCurrentEQToActiveDevice()
         }
     }
 
@@ -83,6 +139,7 @@ struct EqualizerView: View {
                         settings.equalizerGains = preset.gains
                         settings.equalizerPresetID = preset.id
                         PlayerController.shared.applyPlaybackSettings()
+                        deviceEQ.saveCurrentEQToActiveDevice()
                     } label: {
                         Text(LocalizedStringKey(preset.name))
                             .font(.subheadline.weight(isSelected ? .semibold : .regular))

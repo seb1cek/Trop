@@ -181,6 +181,17 @@ struct PlayerMenuSheet: View {
                         title: "Sleep Timer",
                         subtitle: sleepTimer.statusText
                     ) { showSleepTimer = true }
+                    MenuDivider()
+                    MenuRow(
+                        icon: "car.fill",
+                        title: "Driving Mode",
+                        subtitle: "Large high-contrast car controls"
+                    ) {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            AppRouter.shared.openDrivingMode()
+                        }
+                    }
                 }
                 SongFeedbackCard(song: song, onDone: { dismiss() })
             }

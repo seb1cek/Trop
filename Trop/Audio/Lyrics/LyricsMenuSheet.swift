@@ -9,6 +9,8 @@ import SwiftUI
 
 /// Shown from the lyrics page's ⋮ button.
 struct LyricsMenuSheet: View {
+    var onShareCard: (() -> Void)? = nil
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.settingsStore) private var settings
     private let np = NowPlaying.shared
@@ -104,6 +106,14 @@ struct LyricsMenuSheet: View {
             }
             SheetActionTile(icon: "doc.on.doc", label: "Copy") {
                 copyLyrics()
+            }
+            if let onShareCard {
+                SheetActionTile(icon: "photo.on.rectangle.angled", label: "Card") {
+                    dismiss()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        onShareCard()
+                    }
+                }
             }
         }
     }
