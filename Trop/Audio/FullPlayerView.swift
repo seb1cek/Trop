@@ -14,6 +14,8 @@ struct FullPlayerView: View {
     private let player = PlayerController.shared
     @Bindable private var np = NowPlaying.shared
     private var crossfade: CrossfadeController { CrossfadeController.shared }
+    private var eqManager: PerDeviceEQManager { PerDeviceEQManager.shared }
+    @State private var showEqualizerSheet = false
     @State private var editingProgress: Float = 0
     @State private var isEditingSlider = false
     @State private var collapseOffset: CGFloat = 0
@@ -65,18 +67,18 @@ struct FullPlayerView: View {
                 Color.black
                     .ignoresSafeArea()
                 if settings.playerBackgroundStyle != .solid {
-                    // Drifting, artwork-colored backdrop
+                    // Subtle Cinema ambient glow over pure OLED black
                     NowPlayingMeshBackground(colors: playerBackgroundColors, isPaused: np.isVideoMode)
                         .ignoresSafeArea()
-                        .opacity(np.isVideoMode ? 0 : 1)
+                        .opacity(np.isVideoMode ? 0 : 0.45)
                 }
 
-                // Full-bleed artwork slot; the queue header holds the other
+                // Full-bleed Cinema artwork slot; the queue header holds the other
                 Color.clear
                     .frame(maxWidth: .infinity)
                     .frame(height: min(
-                        (geometry.size.height + geometry.safeAreaInsets.top) * 0.58,
-                        geometry.size.height * 0.66
+                        (geometry.size.height + geometry.safeAreaInsets.top) * 0.68,
+                        geometry.size.height * 0.72
                     ))
                     .matchedGeometryEffect(id: QueueMorphID.heroArtwork, in: queueMorph)
                     .frame(maxHeight: .infinity, alignment: .top)
@@ -99,12 +101,26 @@ struct FullPlayerView: View {
                         .allowsHitTesting(songArtworkVisible)
                 }
 
+                if songArtworkVisible {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.55), location: 0),
+                            .init(color: .black.opacity(0.18), location: 0.16),
+                            .init(color: .clear, location: 0.32)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                }
+
                 VStack(spacing: 0) {
                     Capsule()
-                        .fill(.white.opacity(0.3))
+                        .fill(.white.opacity(0.35))
                         .frame(width: 36, height: 5)
-                        .padding(.top, 16)
-                        .padding(.bottom, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 10)
                         .contentShape(Rectangle().size(width: 60, height: 30))
                         .onTapGesture {
                             guard showLyrics else { return }
@@ -135,7 +151,8 @@ struct FullPlayerView: View {
                                 onListFrameChange: { queueListFrame = $0 }
                             )
                         } else {
-                            Color.clear.frame(height: isCompact ? 4 : 8)
+                            cinemaTopBar(horizontalPadding: horizontalPadding)
+                                .padding(.bottom, isCompact ? 4 : 8)
 
                             Spacer(minLength: isCompact ? 8 : 16)
 
@@ -157,7 +174,7 @@ struct FullPlayerView: View {
                                         Label("Turn Off Automix", systemImage: "xmark.circle")
                                     }
                                 } label: {
-                                    AutomixIndicatorBadge(styleName: crossfade.activeMixDetail ?? crossfade.activeMixStyleName, progress: crossfade.mixProgress)
+                                    AutomixIndicatorBadge(styleName: crossfade.activeMixStyleName, progress: crossfade.mixProgress)
                                 }
                                 .padding(.bottom, 8)
                                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -165,7 +182,7 @@ struct FullPlayerView: View {
 
                             titleAndActionsRow
                                 .padding(.horizontal, horizontalPadding)
-                                .padding(.bottom, isCompact ? 10 : 14)
+                                .padding(.bottom, isCompact ? 10 : 12)
                                 .animation(.spring(response: 0.45, dampingFraction: 0.85), value: crossfade.isMixing)
 
                             LyricsEntryRow(
@@ -179,7 +196,7 @@ struct FullPlayerView: View {
                                 }
                             )
                             .frame(maxWidth: .infinity)
-                            .frame(height: 33, alignment: .bottom)
+                            .frame(height: 44, alignment: .bottom)
                         }
 
                         // Shared with the queue so the transport holds still while the layout changes
@@ -245,6 +262,19 @@ struct FullPlayerView: View {
                 if let song = np.queueSongs.indices.contains(np.queueIndex) ? np.queueSongs[np.queueIndex] : nil {
                     PlayerMenuSheet(song: song, onCollapseRequest: { onCollapse() })
                 }
+            }
+            .sheet(isPresented: $showEqualizerSheet) {
+                NavigationStack {
+                    EqualizerView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") {
+                                    showEqualizerSheet = false
+                                }
+                            }
+                        }
+                }
+                .presentationDragIndicator(.visible)
             }
             .background(
                 Color.clear
@@ -352,15 +382,82 @@ struct FullPlayerView: View {
         if preview != lyricPreview { lyricPreview = preview }
     }
 
+    /// Clean Cinema top bar: active audio output + EQ pill on the left, Driving Mode button on the right
+    private func cinemaTopBar(horizontalPadding: CGFloat) -> some View {
+        let activePresetName = EqualizerPresets.all.first(where: { $0.id == settings.equalizerPresetID })?.name ?? "Custom"
+
+        return HStack(spacing: 10) {
+            Button {
+                if settings.hapticsEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+                showEqualizerSheet = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: eqManager.activeCategory.systemImage)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+
+                    Text(eqManager.activePortName)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .lineLimit(1)
+
+                    if settings.equalizerEnabled {
+                        Text("·")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white.opacity(0.45))
+                        Text(activePresetName)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.75))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(.white.opacity(0.18), lineWidth: 0.75)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Audio output and equalizer")
+
+            Spacer(minLength: 8)
+
+            Button {
+                if settings.hapticsEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+                AppRouter.shared.openDrivingMode()
+            } label: {
+                Image(systemName: "car.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .frame(width: 34, height: 34)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(
+                        Circle()
+                            .strokeBorder(.white.opacity(0.18), lineWidth: 0.75)
+                    )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open Driving Mode")
+        }
+        .padding(.horizontal, horizontalPadding)
+    }
+
     private var titleAndActionsRow: some View {
         HStack(alignment: .center, spacing: 12) {
             PlayerTitleBlock(
                 title: np.title,
                 artist: np.displayArtist,
                 spacing: 4,
-                titleFont: .title3.weight(.bold),
-                titleHeight: 28
+                titleFont: .title2.weight(.bold),
+                titleHeight: 30
             )
+            .shadow(color: .black.opacity(0.45), radius: 8, y: 2)
             .id(np.videoId ?? "")
             .transition(.opacity.combined(with: .offset(y: 6)))
             .animation(.easeInOut(duration: 0.45), value: np.videoId)
@@ -384,13 +481,14 @@ struct FullPlayerView: View {
         }
     }
 
-    /// Fades the full-bleed artwork into the backdrop; whole in the queue header
+    /// Fades the full-bleed Cinema artwork smoothly into OLED black; whole in the queue header
     private func artworkMask(inQueue: Bool) -> some View {
         ZStack {
             LinearGradient(
                 stops: [
                     .init(color: .white, location: 0),
-                    .init(color: .white, location: 0.62),
+                    .init(color: .white, location: 0.48),
+                    .init(color: .white.opacity(0.65), location: 0.72),
                     .init(color: .clear, location: 1)
                 ],
                 startPoint: .top,
@@ -401,12 +499,12 @@ struct FullPlayerView: View {
         }
     }
 
-    /// Scrubber, transport and the AirPlay/queue row
+    /// Scrubber, floating Cinema transport capsule, and the AirPlay/queue row
     @ViewBuilder
     private func playerTransport(horizontalPadding: CGFloat, isCompact: Bool) -> some View {
         progressSlider(horizontalPadding: horizontalPadding)
-            .padding(.top, 4)
-            .padding(.bottom, isCompact ? 8 : 12)
+            .padding(.top, 6)
+            .padding(.bottom, isCompact ? 10 : 14)
 
         PlaybackControlsRow(
             isPlaying: np.isPlaying,
@@ -432,9 +530,24 @@ struct FullPlayerView: View {
             },
             onSkip: np.isPodcastEpisode ? { player.skip(by: $0) } : nil
         )
+        .padding(.vertical, isCompact ? 0 : 2)
+        .background {
+            Capsule()
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    Capsule()
+                        .fill(.white.opacity(0.05))
+                )
+                .overlay(
+                    Capsule()
+                        .strokeBorder(.white.opacity(0.16), lineWidth: 0.8)
+                )
+                .shadow(color: .black.opacity(0.45), radius: 16, y: 6)
+        }
+        .padding(.horizontal, max(16, horizontalPadding - 8))
         .scaleEffect(isCompact ? 0.94 : 1)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: np.isPlaying)
-        .padding(.bottom, isCompact ? 2 : 8)
+        .padding(.bottom, isCompact ? 2 : 6)
 
         SecondaryActionsRow(
             showQueue: $showQueue,
@@ -713,22 +826,36 @@ private struct LyricsEntryRow: View {
     private func entryButton(text: String) -> some View {
         Button(action: onOpen) {
             HStack(spacing: 8) {
+                Image(systemName: "quote.bubble.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.55))
+
                 Text(text)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.system(size: 13.5, weight: .medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.white.opacity(0.5))
             }
-            .foregroundStyle(.white.opacity(0.82))
-            .contentShape(Rectangle())
+            .foregroundStyle(.white.opacity(0.88))
+            .padding(.horizontal, 13)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(.white.opacity(0.08))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(.white.opacity(0.14), lineWidth: 0.75)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
         .padding(.horizontal, horizontalPadding)
-        .padding(.bottom, 8)
+        .padding(.bottom, 6)
     }
 }
 
