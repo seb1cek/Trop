@@ -40,29 +40,25 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        ZStack {
-            ambientBackground
-                .ignoresSafeArea()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                searchBar
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    searchBar
-
-                    if query.isEmpty {
-                        profileCard
-                        quickTogglesRow
-                    }
-
-                    playbackSection
-                    interfaceSection
-                    moreSection
+                if query.isEmpty {
+                    profileCard
+                    quickTogglesRow
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 110)
+
+                playbackSection
+                interfaceSection
+                moreSection
             }
-            .miniPlayerTracksScroll()
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 110)
         }
+        .miniPlayerTracksScroll()
+        .themedBackground()
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
         .loginSheet(state: accountState)
@@ -105,23 +101,6 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Ambient Background
-
-    private var ambientBackground: some View {
-        ZStack {
-            Color(.systemBackground)
-            RadialGradient(
-                colors: [
-                    settings.accentColor.opacity(0.20),
-                    settings.accentColor.opacity(0.06),
-                    .clear
-                ],
-                center: .topTrailing,
-                startRadius: 20,
-                endRadius: 420
-            )
-        }
-    }
 
     // MARK: - Search
 
@@ -129,7 +108,7 @@ struct SettingsView: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(settings.accentColor)
             TextField("Search settings", text: $searchText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -258,7 +237,7 @@ struct SettingsView: View {
             .padding(12)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(isActive ? settings.accentColor.opacity(0.18) : Color.primary.opacity(0.06))
+                    .fill(isActive ? settings.accentColor.opacity(0.16) : glassFill)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -371,8 +350,8 @@ struct SettingsView: View {
 
     // MARK: - Helpers
 
-    private var glassFill: Color { Color.primary.opacity(0.06) }
-    private var glassBorder: Color { Color.primary.opacity(0.10) }
+    private var glassFill: Color { Color.themed(\.fill, else: Color(.systemGray5).opacity(0.45)) }
+    private var glassBorder: Color { Color.white.opacity(0.08) }
 
     private var rowDivider: some View {
         Divider()
