@@ -26,6 +26,7 @@ final class DownloadManager: ObservableObject {
     @Published private(set) var persistedDownloadCount = 0
     @Published private(set) var isLoaded = false
     @Published private(set) var failedDownloadCount = 0
+    @Published private(set) var isOffline = false
 
     enum DownloadState: Equatable {
         case notStarted
@@ -74,6 +75,7 @@ final class DownloadManager: ObservableObject {
         pathMonitor.pathUpdateHandler = { [weak self] path in
             Task { @MainActor [weak self] in
                 self?.currentPath = path
+                self?.isOffline = (path.status != .satisfied)
             }
         }
         pathMonitor.start(queue: DispatchQueue(label: "com.trop.network"))
