@@ -412,9 +412,24 @@ struct FullPlayerView: View {
             isPlaying: np.isPlaying,
             hasPrevious: np.hasPrevious,
             hasNext: np.hasNext,
-            onPrevious: { np.playPrevious() },
-            onPlayPause: { player.togglePlayPause() },
-            onNext: { np.playNext() },
+            onPrevious: {
+                if SettingsStore.shared.hapticsEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+                np.playPrevious()
+            },
+            onPlayPause: {
+                if SettingsStore.shared.hapticsEnabled {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                }
+                player.togglePlayPause()
+            },
+            onNext: {
+                if SettingsStore.shared.hapticsEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+                np.playNext()
+            },
             onSkip: np.isPodcastEpisode ? { player.skip(by: $0) } : nil
         )
         .scaleEffect(isCompact ? 0.94 : 1)
