@@ -60,10 +60,58 @@ workflows:
           echo "BUILD_NUM=$BUILD_NUM" >> "$CM_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$CM_ENV"
           echo "Building Trop $APP_VERSION (build $BUILD_NUM)..."
+          set +e
           CURRENT_PROJECT_VERSION="$BUILD_NUM" \
           MARKETING_VERSION="$APP_VERSION" \
           FFMPEG_KIT_TAG="$FFMPEG_KIT_TAG" \
-          ./build_ipa.sh
+          ./build_ipa.sh 2>&1 | tee /tmp/build_ipa.log
+          BUILD_RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$BUILD_RC" -ne 0 ]; then
+            if [ -n "${GH_TOKEN:-}" ] && [ -n "${CM_COMMIT:-}" ]; then
+              export BUILD_RC
+              python3 - <<'REPORT_PY'
+          import json, os, re, urllib.request
+          from pathlib import Path
+
+          log_path = Path("/tmp/build_ipa.log")
+          text = log_path.read_text(errors="replace") if log_path.exists() else "No log file found."
+          lines = text.splitlines()
+          err_lines = [l for l in lines if re.search(r"\berror:|fatal error:|BUILD FAILED|exited with status", l, re.I)]
+          seen = []
+          for l in err_lines:
+              if l not in seen:
+                  seen.append(l)
+          summary = "\n".join(seen[-60:]) if seen else "(No error: lines matched)"
+          tail = "\n".join(lines[-25:])
+          body = (
+              f"### Codemagic Build #{os.environ.get('BUILD_NUM', '?')} failed (exit `{os.environ.get('BUILD_RC', '?')}`)\n\n"
+              f"**Errors:**\n```\n{summary[:4000]}\n```\n\n"
+              f"**Log tail:**\n```\n{tail[:2500]}\n```"
+          )
+          repo = os.environ["GITHUB_REPO"]
+          commit = os.environ["CM_COMMIT"]
+          token = os.environ["GH_TOKEN"]
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{repo}/commits/{commit}/comments",
+              data=json.dumps({"body": body}).encode(),
+              headers={
+                  "Authorization": f"Bearer {token}",
+                  "Accept": "application/vnd.github+json",
+                  "Content-Type": "application/json",
+                  "User-Agent": "codemagic-error-reporter",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  print(f"Posted build errors to GitHub commit comment ({resp.status}).")
+          except Exception as e:
+              print(f"Warning: failed to post commit comment: {e}")
+          REPORT_PY
+            fi
+            exit "$BUILD_RC"
+          fi
 
       - name: Publish to GitHub Release & SideStore feed
         script: |
