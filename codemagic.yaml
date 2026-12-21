@@ -1,0 +1,120 @@
+workflows:
+  trop-ios-nightly:
+    name: Trop iOS Nightly (SideStore)
+    max_build_duration: 45
+    instance_type: mac_mini_m2
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+    environment:
+      xcode: latest
+      groups:
+        - trop_secrets
+      vars:
+        FFMPEG_KIT_TAG: v9.0.0
+        GITHUB_REPO: seb1cek/Trop
+        BUILD_OFFSET: "42"
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/build/ffmpeg-kit-xcframeworks
+        - $CM_BUILD_DIR/build/discord/discord_partner_sdk.xcframework
+        - $CM_BUILD_DIR/build/DerivedDataApp
+    scripts:
+      - name: Prepare build script
+        script: chmod +x ./build_ipa.sh
+
+      - name: Fetch Discord Social SDK (if missing)
+        script: |
+          set -euo pipefail
+          SDK_DIR="build/discord/discord_partner_sdk.xcframework"
+          if [ -d "$SDK_DIR" ]; then
+            echo "Discord Social SDK restored from cache."
+            exit 0
+          fi
+          if [ -z "${DISCORD_SOCIAL_SDK_URL:-}" ]; then
+            echo "ERROR: DISCORD_SOCIAL_SDK_URL is not set in Codemagic group 'trop_secrets'."
+            exit 1
+          fi
+          TMP_ZIP="/tmp/discord-social-sdk.zip"
+          TMP_DIR="/tmp/discord-social-sdk"
+          rm -rf "$TMP_DIR" build/discord
+          mkdir -p "$TMP_DIR" build/discord
+          curl --fail --location --retry 3 --retry-delay 2 --silent --show-error "$DISCORD_SOCIAL_SDK_URL" --output "$TMP_ZIP"
+          unzip -q "$TMP_ZIP" -d "$TMP_DIR"
+          FOUND="$(find "$TMP_DIR" -type d -name 'discord_partner_sdk.xcframework' -print -quit)"
+          test -n "$FOUND"
+          mv "$FOUND" "$SDK_DIR"
+          echo "Discord Social SDK ready."
+
+      - name: Build iOS IPA
+        script: |
+          set -euo pipefail
+          BUILD_NUM=$((BUILD_OFFSET + PROJECT_BUILD_NUMBER))
+          PATCH=$((BUILD_NUM - 11))
+          if [ "$PATCH" -lt 0 ]; then PATCH=0; fi
+          APP_VERSION="0.1.${PATCH}"
+          echo "BUILD_NUM=$BUILD_NUM" >> "$CM_ENV"
+          echo "APP_VERSION=$APP_VERSION" >> "$CM_ENV"
+          echo "Building Trop $APP_VERSION (build $BUILD_NUM)..."
+          CURRENT_PROJECT_VERSION="$BUILD_NUM" \
+          MARKETING_VERSION="$APP_VERSION" \
+          FFMPEG_KIT_TAG="$FFMPEG_KIT_TAG" \
+          ./build_ipa.sh
+
+      - name: Publish to GitHub Release & SideStore feed
+        script: |
+          set -euo pipefail
+          IPA_PATH="build/Trop.ipa"
+          test -f "$IPA_PATH"
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "GH_TOKEN not set — skipping GitHub Release upload (IPA saved as Codemagic artifact)."
+            exit 0
+          fi
+          if ! command -v gh >/dev/null 2>&1; then
+            brew install gh
+          fi
+          export GH_TOKEN
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          gh release view nightly -R "$GITHUB_REPO" >/dev/null 2>&1 || \
+            gh release create nightly -R "$GITHUB_REPO" --prerelease --title "Nightly" --notes "Floating nightly IPA."
+          EXISTING_ID="$(gh api "repos/${GITHUB_REPO}/releases/tags/nightly" --jq '.assets[] | select(.name == "Trop.ipa") | .id' || true)"
+          if [ -n "${EXISTING_ID:-}" ]; then
+            gh api -X DELETE "repos/${GITHUB_REPO}/releases/assets/${EXISTING_ID}"
+          fi
+          gh release upload nightly "$IPA_PATH" -R "$GITHUB_REPO" --clobber
+          gh release edit nightly -R "$GITHUB_REPO" --notes "Latest Codemagic build (#${BUILD_NUM}). ${COMMIT_MSG}"
+
+          export SIZE="$(stat -f%z "$IPA_PATH")"
+          export DATE="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          export NOTES="$COMMIT_MSG"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          repo = os.environ["GITHUB_REPO"]
+          build_num = str(int(os.environ["BUILD_NUM"]))
+          app_ver = os.environ["APP_VERSION"]
+          dl_url = "https" + "://github.com/" + repo + "/releases/download/nightly/Trop.ipa"
+
+          p = Path("altstore.json")
+          src = json.loads(p.read_text())
+          src["apps"][0]["versions"] = [{
+              "version": app_ver,
+              "buildVersion": build_num,
+              "date": os.environ["DATE"],
+              "localizedDescription": f"Codemagic build #{build_num}: {os.environ['NOTES']}",
+              "downloadURL": dl_url,
+              "size": int(os.environ["SIZE"]),
+              "minOSVersion": "26.0",
+          }]
+          p.write_text(json.dumps(src, indent=2) + "\n")
+          print(f"Updated altstore.json -> {app_ver} (build {build_num}, {os.environ['SIZE']} bytes)")
+          PY
+          gh release upload nightly altstore.json -R "$GITHUB_REPO" --clobber
+    artifacts:
+      - build/Trop.ipa
+      - altstore.json
