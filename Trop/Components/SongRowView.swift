@@ -56,6 +56,7 @@ struct SongRowView: View {
 
     @State private var durations = DurationResolver()
     @State private var showSongMenu = false
+    @ObservedObject private var downloadManager = DownloadManager.shared
     @Environment(\.isRowSelectionActive) private var isRowSelectionActive
     @Environment(\.isRowSelected) private var isRowSelected
 
@@ -81,6 +82,12 @@ struct SongRowView: View {
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
                             .background(Color.teal.opacity(0.18), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    }
+                    if !song.videoId.hasPrefix("local_"), downloadManager.isDownloaded(videoId: song.videoId) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.teal)
+                            .accessibilityLabel("Downloaded")
                     }
                     if song.isExplicit {
                         ExplicitBadgeView()
