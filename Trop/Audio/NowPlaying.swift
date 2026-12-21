@@ -925,9 +925,11 @@ extension NowPlaying {
            !videoId.hasPrefix("local_"),
            image.size.width > 0,
            image.size.height > 0 {
-            let diff = abs(image.size.width - image.size.height)
-            let minSide = min(image.size.width, image.size.height)
-            if diff > minSide * 0.15 {
+            let pixelW = image.size.width * image.scale
+            let pixelH = image.size.height * image.scale
+            let diff = abs(pixelW - pixelH)
+            let minSide = min(pixelW, pixelH)
+            if diff > minSide * 0.15 || minSide < 600 {
                 let songTitle = self.title
                 let songArtist = self.displayArtist
                 Task {

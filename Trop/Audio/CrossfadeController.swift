@@ -21,7 +21,7 @@ final class CrossfadeController {
 
     /// Lead time for loading the tail
     private static let primeLead: TimeInterval = 15
-    private static let rampInterval: TimeInterval = 0.05
+    private static let rampInterval: TimeInterval = 0.08
     /// Extra wait for the next song before giving up
     private static let fadeTimeout: TimeInterval = 15
 
@@ -273,8 +273,8 @@ final class CrossfadeController {
             // Starts open (18 kHz), sweeps down to warm low-pass during fade-out
             parts.append("@automix_out:lowpass=f=18000:p=2")
         case .echoOut:
-            // Lush DJ echo tail as the outgoing song fades out
-            parts.append("@automix_out:aecho=0.8:0.75:360|720:0.32|0.18")
+            // Lighter single-tap DJ echo tail to avoid CPU spikes on iOS during dual-mpv handoff
+            parts.append("@automix_out:aecho=0.8:0.7:280:0.25")
         case .tapeStop, .quick, .smart, nil:
             break
         }
@@ -308,8 +308,14 @@ final class CrossfadeController {
         ))
         let modeLabel = plan.automixStyle?.rawValue ?? "crossfade"
         Log.crossfade.info("Priming tail (\(modeLabel)) for \(plan.videoId) at \(Int(plan.fadeStart))s, fade \(Int(plan.fade))s")
+        // Strip heavy normalization/limiter DSP on the tail during overlap so dual-mpv stays smooth
+        let lightBase = PlayerController.shared.audioFilterChain
+            .split(separator: ",")
+            .map(String.init)
+            .filter { !$0.hasPrefix("alimiter=") && !$0.hasPrefix("dynaudnorm=") }
+            .joined(separator: ",")
         let tailFilters = Self.tailFilterChain(
-            base: PlayerController.shared.audioFilterChain,
+            base: lightBase,
             automixStyle: plan.automixStyle
         )
         let staticBeatSpeed: Double = {
@@ -362,15 +368,22 @@ final class CrossfadeController {
         let startSeq = tail.start(at: position, volume: Self.mpvVolume(gain: 1))
         let handoffToken = prime.token
         triggerTask = Task { [weak self] in
-            for step in 0..<14 {
-                try? await Task.sleep(for: .milliseconds(25))
+            for _ in 0..<30 {
+                try? await Task.sleep(for: .milliseconds(50))
                 guard !Task.isCancelled, let self else { return }
                 guard case .primed(let currentPrime) = self.phase, currentPrime.token == handoffToken else { return }
-                if self.tail.hasAudioAdvanced(since: startSeq) || step == 13 {
+                if self.tail.hasAudioAdvanced(since: startSeq) {
                     self.completeTriggerHandoff(plan: plan, fade: fade)
                     return
                 }
             }
+            guard !Task.isCancelled, let self else { return }
+            guard case .primed(let currentPrime) = self.phase, currentPrime.token == handoffToken else { return }
+            Log.crossfade.notice("Tail did not advance audio within 1.5s for \(plan.videoId); keeping main active without mute")
+            self.tail.pause()
+            self.skippedVideoId = plan.videoId
+            self.phase = .idle
+            self.triggerTask = nil
         }
     }
 
@@ -625,11 +638,10 @@ final class CrossfadeController {
             if case .fading = phase { return }
             PlayerController.shared.assertAudioSession()
         case .wentIdle:
-            // The tail's output closed (failed file, mpv idle) and took the session down; restart the main output
-            Log.crossfade.notice("Tail went idle; restoring the main player's audio")
+            // End the fade cleanly without tearing down main's live audio output with ao-reload
+            Log.crossfade.notice("Tail went idle; cleaning up fade state")
             if case .fading = phase { finish() }
             phase = .idle
-            PlayerController.shared.restartAudioOutput()
         }
     }
 
@@ -738,8 +750,8 @@ private final class CrossfadeTail: @unchecked Sendable {
             mpv_set_property(mpv, "volume", MPV_FORMAT_DOUBLE, &vol)
             var current = Double(0)
             let gotPos = mpv_get_property(mpv, "time-pos", MPV_FORMAT_DOUBLE, &current) >= 0
-            // Avoid expensive seeks on HTTPS streams unless drift is over 1.2s
-            if gotPos && abs(current - position) > 1.2 {
+            // Avoid expensive blocking seeks on HTTPS streams unless drift is large (> 3.0s)
+            if gotPos && abs(current - position) > 3.0 {
                 let args = ["seek", String(format: "%.3f", position), "absolute"]
                 _ = args.withUnsafeCArg { mpv_command(mpv, $0) }
                 current = position
@@ -833,7 +845,7 @@ private final class CrossfadeTail: @unchecked Sendable {
         mpv_set_option_string(mpv, "hwdec", "no")
         // Never request exclusive audio on the tail: sharing the iOS audio session prevents CoreAudio stalls
         mpv_set_option_string(mpv, "audio-exclusive", "no")
-        mpv_set_option_string(mpv, "audio-buffer", "0.15")
+        mpv_set_option_string(mpv, "audio-buffer", "0.35")
         // Never close the audio output (see CrossfadeController)
         mpv_set_option_string(mpv, "idle", "yes")
         mpv_set_option_string(mpv, "keep-open", "always")

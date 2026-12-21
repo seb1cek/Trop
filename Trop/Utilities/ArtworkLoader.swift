@@ -80,7 +80,14 @@ actor iTunesArtworkFallback {
     private var cache: [String: URL?] = [:]
 
     func squareArtwork(title: String, artist: String) async -> URL? {
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTitle = rawTitle
+            .replacingOccurrences(
+                of: #"\s*[\(\[](official\s*(music\s*)?video|official\s*audio|lyric(s)?|visualizer|audio|video|hd|4k|hq)[\)\]]"#,
+                with: "",
+                options: [.regularExpression, .caseInsensitive]
+            )
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedArtist = artist.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return nil }
 

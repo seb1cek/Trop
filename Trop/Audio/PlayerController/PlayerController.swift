@@ -303,7 +303,7 @@ extension PlayerController {
         let isNewSong = prevVideoId != nil && videoId != prevVideoId
 
         desiredPlaying = !startsPaused
-        assertAudioSession()
+        if !CrossfadeController.shared.isMixing { assertAudioSession() }
         loadedMuxedURL = nil
         loadedVideoOnlyURL = nil
         voWarmedVideoId = nil
@@ -600,7 +600,7 @@ extension PlayerController {
 
     func setOutputVolume(_ volume: Double) {
         let vol = volume.clamped01
-        guard abs(vol - Self.lastAppliedOutputVolume) >= 0.005 else { return }
+        guard abs(vol - Self.lastAppliedOutputVolume) >= 0.015 else { return }
         Self.lastAppliedOutputVolume = vol
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -747,7 +747,7 @@ extension PlayerController {
         #endif
         // Never use exclusive audio on iOS: route changes (AirPlay/BT) and Automix dual-mpv need shared CoreAudio
         mpv_set_option_string(mpv, "audio-exclusive", "no")
-        mpv_set_option_string(mpv, "audio-buffer", "0.1")
+        mpv_set_option_string(mpv, "audio-buffer", "0.25")
 
         mpv_set_option_string(mpv, "keep-open", "no")
         mpv_set_option_string(mpv, "cache", "yes")
