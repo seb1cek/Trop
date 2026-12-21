@@ -6,10 +6,15 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Bindable private var accountState = AccountSheetState.shared
+    @State private var exportDocument: SettingsBackupDocument?
+    @State private var showExporter = false
+    @State private var showImporter = false
+    @State private var backupAlertMessage: String?
 
     var body: some View {
         ThemedList {
@@ -78,6 +83,35 @@ struct SettingsView: View {
                 ) {
                     IntegrationsSettingsView()
                 }
+                Button {
+                    if let data = settings.exportSettingsJSON() {
+                        exportDocument = SettingsBackupDocument(data: data)
+                        showExporter = true
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.and.arrow.up.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(Color.cyan.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        Text("Export Settings Backup")
+                            .foregroundStyle(.primary)
+                    }
+                }
+                Button {
+                    showImporter = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.and.arrow.down.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(Color.mint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        Text("Import Settings Backup")
+                            .foregroundStyle(.primary)
+                    }
+                }
                 SettingsNavigationRow(
                     "About",
                     icon: "info.circle.fill",
@@ -94,6 +128,39 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .miniPlayerTracksScroll()
         .loginSheet(state: accountState)
+        .fileExporter(
+            isPresented: $showExporter,
+            document: exportDocument,
+            contentType: .json,
+            defaultFilename: "trop-settings-backup"
+        ) { result in
+            if case .success = result {
+                backupAlertMessage = "Settings backup exported."
+            }
+        }
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: [.json]
+        ) { result in
+            if case .success(let url) = result {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    let count = settings.importSettingsJSON(data)
+                    backupAlertMessage = count > 0
+                        ? "Restored \(count) settings. Restart Trop to apply all changes."
+                        : "No valid Trop settings found in that file."
+                }
+            }
+        }
+        .alert("Settings Backup", isPresented: Binding(
+            get: { backupAlertMessage != nil },
+            set: { if !$0 { backupAlertMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(backupAlertMessage ?? "")
+        }
         .task {
             await accountState.restoreSession()
             await accountState.fetchAccountInfo()
@@ -135,5 +202,22 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 4)
         }
+    }
+}
+
+private struct SettingsBackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    var data: Data
+
+    init(data: Data) {
+        self.data = data
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        self.data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }
