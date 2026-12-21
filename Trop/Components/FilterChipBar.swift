@@ -24,26 +24,37 @@ struct FilterChipBar<Item, ID: Hashable>: View {
                     Button {
                         onTap(item)
                     } label: {
+                        let selected = isSelected(item)
                         Text(LocalizedStringKey(title(item)))
                             .font(.subheadline)
                             .fontWeight(.medium)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
-                            .background(
-                                Capsule()
-                                    .fill(isSelected(item)
-                                        ? settings.accentColor
-                                        : Color.themed(\.tonalFill, else: Color(.systemGray5)))
-                            )
-                            .foregroundColor(isSelected(item)
-                                ? settings.onAccentColor
-                                : .primary)
+                            .background {
+                                if selected {
+                                    Capsule().fill(settings.accentColor)
+                                }
+                            }
+                            .modifier(UnselectedChipSurface(isSelected: selected))
+                            .foregroundColor(selected ? settings.onAccentColor : .primary)
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+        }
+    }
+}
+
+private struct UnselectedChipSurface: ViewModifier {
+    let isSelected: Bool
+
+    func body(content: Content) -> some View {
+        if isSelected {
+            content
+        } else {
+            content.tropCapsuleSurface(interactive: true)
         }
     }
 }

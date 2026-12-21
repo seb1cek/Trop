@@ -179,7 +179,7 @@ struct HomeScreenView: View {
             EmptyView()
         } else {
             HorizontalSection(title: section.displayTitle, vSpacing: 8, contentVerticalPadding: 0) {
-                LazyHGrid(rows: Array(repeating: GridItem(.fixed(68), spacing: 8), count: 4), spacing: 10) {
+                LazyHGrid(rows: Array(repeating: GridItem(.fixed(72), spacing: 10), count: 4), spacing: 12) {
                     ForEach(speedDialEntries, id: \.videoId) { entry in
                         let song = entry.toSongItem()
                         YouTubeListItemView(
@@ -231,7 +231,7 @@ struct HomeScreenView: View {
     private func songsSection(_ section: HomeSection) -> some View {
         let queue = section.items.compactMap { if case .song(let s) = $0 { return s } else { return nil } }
         return HorizontalSection(title: section.displayTitle, vSpacing: 8, contentVerticalPadding: 0) {
-            LazyHGrid(rows: Array(repeating: GridItem(.fixed(68), spacing: 8), count: 4), spacing: 10) {
+            LazyHGrid(rows: Array(repeating: GridItem(.fixed(72), spacing: 10), count: 4), spacing: 12) {
                 ForEach(section.items.indices, id: \.self) { i in
                     let item = section.items[i]
                     if case .song(let s) = item {

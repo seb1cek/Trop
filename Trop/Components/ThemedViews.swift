@@ -98,7 +98,7 @@ struct ThemedList<Content: View>: View {
 }
 
 private struct TropSurfaceModifier: ViewModifier {
-    @Environment(\.settingsStore) private var settings
+    @Environment(SettingsStore.self) private var settings
     let cornerRadius: CGFloat
     let interactive: Bool
 
@@ -108,14 +108,14 @@ private struct TropSurfaceModifier: ViewModifier {
             content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         } else {
             content
-                .background(Color.themed(\.fill, else: Color(.systemGray5).opacity(0.45)), in: shape)
-                .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75))
+                .background(Color.themed(\.fill, else: Color.primary.opacity(0.06)), in: shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75))
         }
     }
 }
 
 private struct TropCapsuleSurfaceModifier: ViewModifier {
-    @Environment(\.settingsStore) private var settings
+    @Environment(SettingsStore.self) private var settings
     let interactive: Bool
 
     func body(content: Content) -> some View {
@@ -123,8 +123,8 @@ private struct TropCapsuleSurfaceModifier: ViewModifier {
             content.glassEffect(interactive ? .regular.interactive() : .regular, in: Capsule())
         } else {
             content
-                .background(Color.themed(\.fill, else: Color(.systemGray5).opacity(0.45)), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75))
+                .background(Color.themed(\.fill, else: Color.primary.opacity(0.06)), in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75))
         }
     }
 }

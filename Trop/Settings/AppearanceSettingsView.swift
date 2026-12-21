@@ -29,6 +29,23 @@ struct AppearanceSettingsView: View {
                     icon: "drop.halffull",
                     isOn: $settings.useLiquidGlass.animation(.easeInOut(duration: 0.25))
                 )
+                HStack(spacing: 12) {
+                    Image(systemName: settings.useLiquidGlass ? "sparkles" : "square.on.square")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(settings.accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(settings.useLiquidGlass ? "Liquid Glass Active" : "Translucent Active")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Live preview of Home, Search, Recap & Settings cards")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .tropSurface(cornerRadius: 14)
+                .padding(.vertical, 2)
             } header: {
                 Text("Theme")
             } footer: {
