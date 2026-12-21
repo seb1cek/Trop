@@ -108,7 +108,15 @@ final class CrossfadeController {
             cancelTrigger()
             return
         }
-        let lead = plan.fadeStart - position
+        let targetStart: TimeInterval = {
+            if case .primed(let prime) = phase, prime.isLoaded,
+               let tailPos = tail.primedPosition(),
+               abs(tailPos - plan.fadeStart) < 3.0 {
+                return max(0, tailPos - 0.03)
+            }
+            return plan.fadeStart
+        }()
+        let lead = targetStart - position
         if lead < -1 {
             // Seeked past the fade start: let it end normally
             skippedVideoId = plan.videoId
@@ -364,12 +372,12 @@ final class CrossfadeController {
         }
         let fade = min(plan.fade, plan.end - position)
 
-        // Start the primed tail FIRST and wait for CoreAudio to actually advance time-pos before muting main
-        let startSeq = tail.start(at: position, volume: Self.mpvVolume(gain: 1))
+        // Start the primed tail MUTED first so it never doubles main while waking up
+        let startSeq = tail.start(at: position, volume: 0)
         let handoffToken = prime.token
         triggerTask = Task { [weak self] in
-            for _ in 0..<30 {
-                try? await Task.sleep(for: .milliseconds(50))
+            for _ in 0..<100 {
+                try? await Task.sleep(for: .milliseconds(15))
                 guard !Task.isCancelled, let self else { return }
                 guard case .primed(let currentPrime) = self.phase, currentPrime.token == handoffToken else { return }
                 if self.tail.hasAudioAdvanced(since: startSeq) {
@@ -392,6 +400,7 @@ final class CrossfadeController {
         let player = PlayerController.shared
         mainGain = 0
         player.applyPlayerVolume()
+        tail.setVolume(Self.mpvVolume(gain: 1))
 
         // Do NOT rebuild the main player's `af` graph during handoff (causes an audible freeze/dropout).
         // Outgoing DJ EQ/echo/tape-stop filters already live on the primed tail player.
@@ -772,6 +781,10 @@ private final class CrossfadeTail: @unchecked Sendable {
         withState { $0.audioAdvancedSeq >= seq }
     }
 
+    func primedPosition() -> TimeInterval? {
+        withState { $0.hasLoadedFile ? $0.position : nil }
+    }
+
     func setVolume(_ volume: Double) {
         let shouldSend = withState { s -> Bool in
             if let last = s.lastSentVolume, abs(last - volume) < 1.5 {
@@ -883,8 +896,11 @@ private final class CrossfadeTail: @unchecked Sendable {
             guard let event = mpv_wait_event(mpv, 1) else { continue }
             switch event.pointee.event_id {
             case MPV_EVENT_FILE_LOADED:
+                var loadedPos = Double(0)
+                let gotLoadedPos = mpv_get_property(mpv, "time-pos", MPV_FORMAT_DOUBLE, &loadedPos) >= 0
                 let token = withState { s -> Int in
                     s.hasLoadedFile = true
+                    if gotLoadedPos { s.position = loadedPos }
                     return s.pendingToken
                 }
                 onEvent(.loaded(token: token))

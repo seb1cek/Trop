@@ -97,34 +97,44 @@ actor iTunesArtworkFallback {
         }
 
         let term = trimmedArtist.isEmpty ? trimmedTitle : "\(trimmedArtist) \(trimmedTitle)"
-        var components = URLComponents()
-        components.scheme = "https"
-        components.host = "itunes.apple.com"
-        components.path = "/search"
-        components.queryItems = [
-            URLQueryItem(name: "term", value: term),
-            URLQueryItem(name: "entity", value: "song"),
-            URLQueryItem(name: "limit", value: "1"),
-        ]
-        guard let url = components.url else { return nil }
-
-        do {
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 4
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            let decoded = try JSONDecoder().decode(Response.self, from: data)
-            guard let raw = decoded.results.first?.artworkUrl100 else {
-                cache[key] = .some(nil)
-                return nil
-            }
-            let hd = raw.replacingOccurrences(of: "100x100bb", with: "1000x1000bb")
-            let resolved = URL(string: hd)
-            cache[key] = .some(resolved)
-            return resolved
-        } catch {
-            return nil
+        var countries: [String] = []
+        if let region = Locale.current.region?.identifier.uppercased(), region.count == 2 {
+            countries.append(region)
         }
+        for fallbackCountry in ["CZ", "US"] where !countries.contains(fallbackCountry) {
+            countries.append(fallbackCountry)
+        }
+
+        for country in countries {
+            var components = URLComponents()
+            components.scheme = "https"
+            components.host = "itunes.apple.com"
+            components.path = "/search"
+            components.queryItems = [
+                URLQueryItem(name: "term", value: term),
+                URLQueryItem(name: "entity", value: "song"),
+                URLQueryItem(name: "country", value: country),
+                URLQueryItem(name: "limit", value: "3"),
+            ]
+            guard let url = components.url else { continue }
+            do {
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 4
+                let (data, response) = try await URLSession.shared.data(for: request)
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
+                let decoded = try JSONDecoder().decode(Response.self, from: data)
+                if let raw = decoded.results.compactMap(\.artworkUrl100).first {
+                    let hd = raw.replacingOccurrences(of: "100x100bb", with: "1000x1000bb")
+                    let resolved = URL(string: hd)
+                    cache[key] = .some(resolved)
+                    return resolved
+                }
+            } catch {
+                continue
+            }
+        }
+        cache[key] = .some(nil)
+        return nil
     }
 
     private struct Response: Decodable {
