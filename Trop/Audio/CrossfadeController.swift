@@ -6,6 +6,8 @@
 //
 
 import Combine
+import Accelerate
+import AVFoundation
 import Foundation
 import Libmpv
 import Observation
@@ -32,6 +34,8 @@ final class CrossfadeController {
     /// Published UI state for the Apple Music-style Automix indicator
     private(set) var isMixing: Bool = false
     private(set) var activeMixStyleName: String? = nil
+    private(set) var activeMixDetail: String? = nil
+    private(set) var mixProgress: Double = 0
 
     private struct Plan {
         let videoId: String
@@ -42,6 +46,8 @@ final class CrossfadeController {
         let end: TimeInterval
         let automixStyle: AutomixStyle?
         let skipSilence: Bool
+        let beatMatchRatio: Double?
+        let mixDetail: String?
     }
 
     private struct Prime {
@@ -67,8 +73,10 @@ final class CrossfadeController {
         /// Set on file load; until then a repeat of the same video looks started
         var isIncomingLoaded = false
         var incomingStart: TimeInterval?
+        let beatMatchRatio: Double?
         var lastOutFilterParam: Double?
         var lastInFilterParam: Double?
+        var lastSpeedParam: Double?
     }
 
     private enum Phase {
@@ -86,6 +94,8 @@ final class CrossfadeController {
     private var skippedVideoId: String?
     private var triggerTask: Task<Void, Never>?
     private var rampTimer: Timer?
+    private var mixProfiles: [String: TrackMixProfile] = [:]
+    private var analyzingIds: Set<String> = []
 
     private init() {}
 
@@ -191,17 +201,46 @@ final class CrossfadeController {
             return nil
         }
 
-        let end = SponsorBlockIntegration.shared.effectiveEnd(videoId: videoId, duration: duration)
+        let nextVideoId = queue[nextIndex].videoId
+        scheduleMixAnalysisIfNeeded(videoId: videoId)
+        scheduleMixAnalysisIfNeeded(videoId: nextVideoId)
+
+        var end = SponsorBlockIntegration.shared.effectiveEnd(videoId: videoId, duration: duration)
+        let outProfile = mixProfiles[videoId]
+        let inProfile = mixProfiles[nextVideoId]
+
+        // Smart Outro: trim quiet trailing silence on analyzed tracks so there is no dead air
+        if settings.automixEnabled,
+           let silenceStart = outProfile?.trailingSilenceStart,
+           silenceStart < end - 2.0 {
+            end = min(end, max(silenceStart + 1.5, fade * 2 + 10.5))
+        }
         guard end >= fade * 2 + 10 else { return nil }
+
+        let ratio = settings.automixEnabled ? Self.beatMatchRatio(from: outProfile?.bpm, to: inProfile?.bpm) : nil
+        let resolvedStyle: AutomixStyle? = if rawAutomixStyle == .smart {
+            Self.smartStyle(outProfile: outProfile, inProfile: inProfile, beatMatchRatio: ratio, videoId: videoId, nextVideoId: nextVideoId)
+        } else {
+            rawAutomixStyle?.resolved(for: videoId, nextVideoId: nextVideoId)
+        }
+
+        var detail = resolvedStyle?.displayName
+        if let ratio, let outBpm = outProfile?.bpm, let inBpm = inProfile?.bpm, abs(ratio - 1.0) >= 0.005 {
+            let base = detail ?? "Automix"
+            detail = "\(base) · \(Int(outBpm.rounded()))→\(Int(inBpm.rounded())) BPM"
+        }
+
         return Plan(
             videoId: videoId,
-            nextVideoId: queue[nextIndex].videoId,
+            nextVideoId: nextVideoId,
             url: stream.url,
             fade: fade,
             fadeStart: end - fade,
             end: end,
-            automixStyle: rawAutomixStyle?.resolved(for: videoId, nextVideoId: queue[nextIndex].videoId),
-            skipSilence: settings.automixEnabled && settings.automixSkipSilence
+            automixStyle: resolvedStyle,
+            skipSilence: settings.automixEnabled && settings.automixSkipSilence,
+            beatMatchRatio: ratio,
+            mixDetail: detail
         )
     }
 
@@ -227,8 +266,9 @@ final class CrossfadeController {
         var parts: [String] = base.isEmpty ? [] : [base]
         switch automixStyle {
         case .club:
-            // Starts transparent (0 dB), smoothly ducks sub-bass via af-command during the swap
+            // 2-stage DJ filter wash on tail: sub-bass duck + smooth high-end lowpass wash
             parts.append("@automix_out:bass=g=0:f=115:w=0.65")
+            parts.append("@automix_wash:lowpass=f=18000:p=2")
         case .smooth:
             // Starts open (18 kHz), sweeps down to warm low-pass during fade-out
             parts.append("@automix_out:lowpass=f=18000:p=2")
@@ -353,12 +393,15 @@ final class CrossfadeController {
         Log.crossfade.info("Mixing (\(modeLabel)) \(plan.videoId) → \(incomingId) over \(String(format: "%.1f", fade))s")
         isMixing = true
         activeMixStyleName = plan.automixStyle?.displayName
+        activeMixDetail = plan.mixDetail ?? plan.automixStyle?.displayName
+        mixProgress = 0
         phase = .fading(Fade(
             incomingId: incomingId,
             end: plan.end,
             fade: fade,
             startedAt: Date(),
-            automixStyle: plan.automixStyle
+            automixStyle: plan.automixStyle,
+            beatMatchRatio: plan.beatMatchRatio
         ))
         startRamp()
     }
@@ -393,6 +436,7 @@ final class CrossfadeController {
         let tailDone = remaining <= 0.05 || tailState.isAtEnd
         let outRatio = min(1, max(0, remaining / fade.fade))
         let outProgress = 1 - outRatio
+        mixProgress = outProgress
 
         let outGain: Double = if tailDone {
             0
@@ -416,11 +460,21 @@ final class CrossfadeController {
         if !tailDone {
             switch fade.automixStyle {
             case .club:
-                let swapT = min(1, max(0, (outProgress - 0.15) / 0.60))
-                let targetDb = -15.0 * swapT
+                // Stage 1: sub-bass swap (0 -> -18 dB)
+                let swapT = min(1, max(0, (outProgress - 0.10) / 0.55))
+                let targetDb = -18.0 * swapT
                 if fade.lastOutFilterParam.map({ abs($0 - targetDb) >= 0.5 }) ?? true {
                     tail.sendFilterCommand(label: "automix_out", command: "g", arg: String(format: "%.1f", targetDb))
                     fade.lastOutFilterParam = targetDb
+                }
+                // Stage 2: smooth high-end DJ wash (18 kHz -> 2.2 kHz) in the second half
+                if outProgress >= 0.45 {
+                    let washT = min(1, max(0, (outProgress - 0.45) / 0.55))
+                    let washHz = 18000.0 * pow(2200.0 / 18000.0, washT)
+                    if fade.lastInFilterParam.map({ abs($0 - washHz) >= 200 }) ?? true {
+                        tail.sendFilterCommand(label: "automix_wash", command: "f", arg: String(format: "%.0f", washHz))
+                        fade.lastInFilterParam = washHz
+                    }
                 }
             case .smooth:
                 let targetHz = 18000.0 * pow(1200.0 / 18000.0, outProgress)
@@ -440,6 +494,15 @@ final class CrossfadeController {
                 }
             case .echoOut, .quick, .smart, nil:
                 break
+            }
+
+            // Pitch-preserving BPM beat-match ramp on the outgoing tail (except tapeStop)
+            if fade.automixStyle != .tapeStop, let targetRatio = fade.beatMatchRatio {
+                let targetSpeed = 1.0 + (targetRatio - 1.0) * outProgress
+                if fade.lastSpeedParam.map({ abs($0 - targetSpeed) >= 0.015 }) ?? true {
+                    tail.setBeatMatchSpeed(targetSpeed)
+                    fade.lastSpeedParam = targetSpeed
+                }
             }
         }
 
@@ -481,12 +544,65 @@ final class CrossfadeController {
         PlayerController.shared.applyPlaybackSettings()
     }
 
+    private func scheduleMixAnalysisIfNeeded(videoId: String) {
+        guard mixProfiles[videoId] == nil, !analyzingIds.contains(videoId) else { return }
+        analyzingIds.insert(videoId)
+        Task.detached(priority: .utility) {
+            guard let localURL = await DownloadManager.shared.localURL(for: videoId) else {
+                await MainActor.run { CrossfadeController.shared.analyzingIds.remove(videoId) }
+                return
+            }
+            let profile = AudioMixAnalyzer.analyze(url: localURL)
+            await MainActor.run {
+                let ctrl = CrossfadeController.shared
+                ctrl.analyzingIds.remove(videoId)
+                if let profile {
+                    if ctrl.mixProfiles.count >= 200 { ctrl.mixProfiles.removeAll() }
+                    ctrl.mixProfiles[videoId] = profile
+                }
+            }
+        }
+    }
+
+    private static func beatMatchRatio(from outBpm: Double?, to inBpm: Double?) -> Double? {
+        guard let outBpm, let inBpm, outBpm > 40, inBpm > 40 else { return nil }
+        let candidates = [inBpm / outBpm, (inBpm * 2) / outBpm, (inBpm * 0.5) / outBpm]
+        guard let best = candidates.min(by: { abs($0 - 1.0) < abs($1 - 1.0) }) else { return nil }
+        return (0.90...1.10).contains(best) ? best : nil
+    }
+
+    private static func smartStyle(
+        outProfile: TrackMixProfile?,
+        inProfile: TrackMixProfile?,
+        beatMatchRatio: Double?,
+        videoId: String,
+        nextVideoId: String
+    ) -> AutomixStyle {
+        if let outProfile {
+            if beatMatchRatio != nil, outProfile.energy >= 0.08 {
+                return .club
+            }
+            if let a = outProfile.bpm, let b = inProfile?.bpm, a > 40, b > 40 {
+                let diff = abs(b - a) / a
+                if diff > 0.12 {
+                    return .echoOut
+                }
+            }
+            if outProfile.energy < 0.06 {
+                return .smooth
+            }
+        }
+        return AutomixStyle.smart.resolved(for: videoId, nextVideoId: nextVideoId)
+    }
+
     private func finish() {
         rampTimer?.invalidate()
         rampTimer = nil
         tail.pause()
         isMixing = false
         activeMixStyleName = nil
+        activeMixDetail = nil
+        mixProgress = 0
         phase = .idle
         clearAutomixFilterIfNeeded()
         if mainGain != 1 {
@@ -675,6 +791,15 @@ private final class CrossfadeTail: @unchecked Sendable {
         }
     }
 
+    func setBeatMatchSpeed(_ speed: Double) {
+        queue.async { [weak self] in
+            guard let mpv = self?.handle else { return }
+            mpv_set_property_string(mpv, "audio-pitch-correction", "yes")
+            var s = max(0.88, min(1.12, speed))
+            mpv_set_property(mpv, "speed", MPV_FORMAT_DOUBLE, &s)
+        }
+    }
+
     /// Pauses with the file loaded so the output stays open
     func pause() {
         withState { $0.isPaused = true }
@@ -797,5 +922,111 @@ private final class CrossfadeTail: @unchecked Sendable {
                 break
             }
         }
+    }
+}
+
+// MARK: - Lightweight Local Audio Mix Analyzer (Smart Outro + BPM + Energy)
+
+private struct TrackMixProfile: Sendable {
+    let bpm: Double?
+    let trailingSilenceStart: TimeInterval?
+    let energy: Double
+}
+
+private enum AudioMixAnalyzer {
+    /// Analyzes the final ~22 seconds of a local audio file for trailing silence,
+    /// RMS energy, and tempo (BPM via onset-envelope autocorrelation).
+    static func analyze(url: URL) -> TrackMixProfile? {
+        guard let file = try? AVAudioFile(forReading: url) else { return nil }
+        let sampleRate = file.processingFormat.sampleRate
+        guard sampleRate > 0, file.length > 0 else { return nil }
+        let totalDuration = Double(file.length) / sampleRate
+        guard totalDuration > 20 else { return nil }
+
+        let windowSec = min(22.0, totalDuration * 0.4)
+        let framesToRead = AVAudioFrameCount(windowSec * sampleRate)
+        let startFrame = max(0, file.length - AVAudioFramePosition(framesToRead))
+        file.framePosition = startFrame
+
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: framesToRead) else {
+            return nil
+        }
+        do {
+            try file.read(into: buffer, frameCount: framesToRead)
+        } catch {
+            return nil
+        }
+        guard let channelData = buffer.floatChannelData?[0], buffer.frameLength > 0 else {
+            return nil
+        }
+        let count = Int(buffer.frameLength)
+        let hop = max(1, Int(sampleRate * 0.02)) // 20 ms frames (50 Hz envelope)
+        let frameCount = count / hop
+        guard frameCount > 100 else { return nil }
+
+        var rmsEnv = [Float](repeating: 0, count: frameCount)
+        for i in 0..<frameCount {
+            var val: Float = 0
+            vDSP_rmsqv(channelData.advanced(by: i * hop), 1, &val, vDSP_Length(hop))
+            rmsEnv[i] = val
+        }
+
+        var meanEnergy: Float = 0
+        vDSP_meanv(rmsEnv, 1, &meanEnergy, vDSP_Length(frameCount))
+
+        // Trailing silence detection: walk backwards while RMS < -38 dB (~0.0125)
+        let silenceThreshold: Float = 0.0125
+        var lastAudible = frameCount - 1
+        while lastAudible > 0 && rmsEnv[lastAudible] < silenceThreshold {
+            lastAudible -= 1
+        }
+        let trailingSilentSec = Double(frameCount - 1 - lastAudible) * 0.02
+        let trailingSilenceStart: TimeInterval? = trailingSilentSec >= 2.5
+            ? totalDuration - trailingSilentSec
+            : nil
+
+        // Onset flux (half-wave rectified first difference of RMS envelope)
+        var flux = [Float](repeating: 0, count: frameCount - 1)
+        for i in 0..<(frameCount - 1) {
+            let diff = rmsEnv[i + 1] - rmsEnv[i]
+            flux[i] = diff > 0 ? diff : 0
+        }
+
+        // Autocorrelation over lags corresponding to 70...175 BPM (50 Hz envelope)
+        let minLag = Int((60.0 / 175.0) * 50.0) // ~17 frames
+        let maxLag = min(flux.count / 2, Int((60.0 / 70.0) * 50.0)) // ~42 frames
+        var bestLag = 0
+        var bestScore: Float = 0
+        var zeroLag: Float = 0
+        vDSP_dotpr(flux, 1, flux, 1, &zeroLag, vDSP_Length(flux.count))
+
+        if zeroLag > 1e-6, maxLag > minLag {
+            for lag in minLag...maxLag {
+                let len = flux.count - lag
+                var score: Float = 0
+                flux.withUnsafeBufferPointer { ptr in
+                    guard let base = ptr.baseAddress else { return }
+                    vDSP_dotpr(base, 1, base.advanced(by: lag), 1, &score, vDSP_Length(len))
+                }
+                let normalized = score / Float(len)
+                if normalized > bestScore {
+                    bestScore = normalized
+                    bestLag = lag
+                }
+            }
+        }
+
+        let bpm: Double?
+        if bestLag > 0, zeroLag > 0, (bestScore / (zeroLag / Float(flux.count))) > 0.14 {
+            bpm = (60.0 * 50.0) / Double(bestLag)
+        } else {
+            bpm = nil
+        }
+
+        return TrackMixProfile(
+            bpm: bpm,
+            trailingSilenceStart: trailingSilenceStart,
+            energy: Double(meanEnergy)
+        )
     }
 }
