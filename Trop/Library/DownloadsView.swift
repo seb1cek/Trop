@@ -50,6 +50,16 @@ struct DownloadsView: View {
             if isSelecting {
                 SelectionTopBarItems(selection: $selection, selectableIDs: tracks.map(\.id), onDone: endSelecting)
             } else {
+                if downloadManager.failedDownloadCount > 0 {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            downloadManager.retryFailedDownloads()
+                        } label: {
+                            Label("Retry (\(downloadManager.failedDownloadCount))", systemImage: "arrow.clockwise.circle")
+                        }
+                        .accessibilityLabel("Retry failed downloads")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showFileImporter = true
