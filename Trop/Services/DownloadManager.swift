@@ -487,7 +487,7 @@ extension DownloadManager {
     }
 
     /// Resolves a download stream with exponential backoff to survive temporary YouTube 403/429 rate limits.
-    private func resolveWithRetry(videoId: String) async throws -> ResolvedStream {
+    private func resolveWithRetry(videoId: String) async throws -> PlaybackResult {
         let delays: [Duration] = [.seconds(2), .seconds(5)]
         var lastError: Error?
         for attempt in 0...delays.count {
