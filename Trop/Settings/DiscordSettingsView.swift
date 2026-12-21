@@ -352,14 +352,7 @@ private struct RichPresencePreview: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(header).font(.subheadline).foregroundStyle(Color.white.opacity(0.55)).lineLimit(1)
             HStack(alignment: .top, spacing: 14) {
-                AsyncImage(url: l.thumb.flatMap(URL.init)) { phase in
-                    switch phase {
-                    case .success(let img): img.resizable().scaledToFill()
-                    case .failure: ZStack { Color.white.opacity(0.08); Image(systemName: "music.note").foregroundStyle(.white.opacity(0.5)) }
-                    case .empty: ZStack { Color.white.opacity(0.08); ProgressView().tint(.white) }
-                    @unknown default: Color.white.opacity(0.08)
-                    }
-                }
+                AsyncImageView(url: l.thumb)
                 .frame(width: 86, height: 86)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 3) {

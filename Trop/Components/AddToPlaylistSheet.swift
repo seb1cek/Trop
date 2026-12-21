@@ -261,7 +261,11 @@ struct AddSongToPlaylistSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(playlist.name)
                             .foregroundStyle(.primary)
-                        if let count = playlist.remoteSongCount {
+                        if containing.contains(playlist.id) {
+                            Text("Already in playlist")
+                                .font(.footnote)
+                                .foregroundStyle(.green)
+                        } else if let count = playlist.remoteSongCount {
                             Text("\(count) songs")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)

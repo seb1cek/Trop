@@ -1098,10 +1098,14 @@ final class CommentsViewModel {
 
     /// Comment totals render as grouped digits ("2,661"), not the compact
     /// K-notation used for like counts.
-    private static func formattedTotal(_ value: Int) -> String {
+    private static let totalFormatter: NumberFormatter = {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
-        return formatter.string(from: NSNumber(value: max(0, value))) ?? String(max(0, value))
+        return formatter
+    }()
+
+    private static func formattedTotal(_ value: Int) -> String {
+        totalFormatter.string(from: NSNumber(value: max(0, value))) ?? String(max(0, value))
     }
 
     // MARK: - Composer

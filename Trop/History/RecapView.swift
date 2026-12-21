@@ -132,10 +132,15 @@ final class RecapViewModel {
         isLoading = false
     }
 
-    private static func dateRange(for period: RecapPeriod, year: Int, now: Date, calendar cal: Calendar) -> (Date, Date, String, String) {
+    private static let monthYearFormatter: DateFormatter = {
         let fmt = DateFormatter()
         fmt.locale = Locale(identifier: "en_US_POSIX")
         fmt.dateFormat = "LLLL yyyy"
+        return fmt
+    }()
+
+    private static func dateRange(for period: RecapPeriod, year: Int, now: Date, calendar cal: Calendar) -> (Date, Date, String, String) {
+        let fmt = monthYearFormatter
         switch period {
         case .thisWeek:
             let start = cal.date(byAdding: .day, value: -7, to: now) ?? now
@@ -343,10 +348,10 @@ struct RecapView: View {
 
     @ViewBuilder
     private func artwork(_ urlString: String?, size: CGFloat, radius: CGFloat) -> some View {
-        if let urlString, let url = URL(string: urlString) {
-            AsyncImage(url: url) { phase in
-                if let img = phase.image { img.resizable().scaledToFill() } else { Color.gray.opacity(0.25) }
-            }.frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        if let urlString, !urlString.isEmpty {
+            AsyncImageView(url: urlString)
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         } else {
             RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.gray.opacity(0.25))
                 .frame(width: size, height: size).overlay(Image(systemName: "music.note").foregroundStyle(.secondary))
@@ -510,11 +515,10 @@ private struct RecapStorySheet: View {
     private func slide(_ colors: [Color], _ eyebrow: String, _ title: String, _ caption: String, _ icon: String, _ art: String?) -> some View {
         VStack(spacing: 24) {
             Spacer()
-            if let art, let url = URL(string: art) {
-                AsyncImage(url: url) { p in
-                    if let img = p.image { img.resizable().scaledToFill() }
-                    else { Image(systemName: icon).font(.system(size: 64)).foregroundStyle(.white.opacity(0.7)) }
-                }.frame(width: 220, height: 220).clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            if let art, !art.isEmpty {
+                AsyncImageView(url: art)
+                    .frame(width: 220, height: 220)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
             } else {
                 Image(systemName: icon).font(.system(size: 72, weight: .bold)).foregroundStyle(.white)
             }

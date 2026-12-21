@@ -117,7 +117,7 @@ final class CrossfadeController {
             return plan.fadeStart
         }()
         let lead = targetStart - position
-        if lead < -1 {
+        if lead < -2.5 {
             // Seeked past the fade start: let it end normally
             skippedVideoId = plan.videoId
             cancelTrigger()
@@ -361,8 +361,10 @@ final class CrossfadeController {
         let sample = player.playbackPosition()
         guard let plan = plan(duration: sample.dur), plan.videoId == prime.videoId else { return }
         guard prime.isLoaded, prime.isNextReady, plan.nextVideoId == prime.nextVideoId else {
-            Log.crossfade.notice("Tail or next song not ready for \(plan.videoId); song ends without a fade")
-            skippedVideoId = plan.videoId
+            if sample.pos >= plan.end - 2 {
+                Log.crossfade.notice("Tail or next song not ready in time for \(plan.videoId); song ends without a fade")
+                skippedVideoId = plan.videoId
+            }
             return
         }
         let position = sample.pos
@@ -550,6 +552,11 @@ final class CrossfadeController {
         }
         phase = .fading(fade)
 
+        // Never leave dead air after the outgoing tail ends if the next track is already active
+        if tailDone && !incomingDone && fade.incomingStart == nil && player.currentVideoId == fade.incomingId {
+            finish()
+            return
+        }
         let elapsed = Date().timeIntervalSince(fade.startedAt)
         if (tailDone && incomingDone) || elapsed > fade.fade + Self.fadeTimeout {
             finish()

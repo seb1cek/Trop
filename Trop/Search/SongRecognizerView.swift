@@ -173,10 +173,7 @@ struct SongRecognizerSheet: View {
 
                 case .matched(let title, let artist, let artworkURL, let song):
                     if let artworkURL {
-                        AsyncImage(url: artworkURL) { phase in
-                            if let img = phase.image { img.resizable().scaledToFill() }
-                            else { Color.gray.opacity(0.25) }
-                        }
+                        AsyncImageView(url: artworkURL.absoluteString)
                         .frame(width: 180, height: 180)
                         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .shadow(color: .black.opacity(0.25), radius: 16, y: 8)

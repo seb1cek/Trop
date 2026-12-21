@@ -1,15 +1,6 @@
 name: Nightly Build
 
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
-  schedule:
-    # Keep the Discord SDK cache active before GitHub's seven-day inactivity eviction window
-    - cron: "17 0 */3 * *"
   workflow_dispatch:
 
 concurrency:

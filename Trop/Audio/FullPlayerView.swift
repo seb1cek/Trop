@@ -453,7 +453,7 @@ struct FullPlayerView: View {
                 }
                 np.playNext()
             },
-            onSkip: np.isPodcastEpisode ? { player.skip(by: $0) } : nil
+            onSkip: (np.isPodcastEpisode || np.duration >= 600) ? { player.skip(by: $0) } : nil
         )
         .scaleEffect(isCompact ? 0.94 : 1)
         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: np.isPlaying)

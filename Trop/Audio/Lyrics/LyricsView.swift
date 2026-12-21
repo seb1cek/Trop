@@ -817,7 +817,7 @@ private struct LyricsLineView: View {
         }
         .buttonStyle(.plain)
         .opacity(lineOpacity)
-        .blur(radius: lineBlur)
+        .blur(radius: lineBlur > 0.1 ? lineBlur : 0)
         .scaleEffect(lineScale, anchor: alignment.textAlignment == .leading ? .leading : alignment.textAlignment == .trailing ? .trailing : .center)
         .animation(.spring(response: 0.34, dampingFraction: 0.88), value: isActive)
         .animation(.easeInOut(duration: 0.25), value: lineBlur)
