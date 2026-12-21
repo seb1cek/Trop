@@ -32,7 +32,7 @@ struct SettingsView: View {
 
     private var equalizerStatus: String {
         guard settings.equalizerEnabled else { return "Off" }
-        return EqualizerPresets.preset(id: settings.equalizerPresetID)?.name ?? "On"
+        return EqualizerPresets.allWithAutoEQ.first(where: { $0.id == settings.equalizerPresetID })?.name ?? "On"
     }
 
     private var lyricsStatus: String {
