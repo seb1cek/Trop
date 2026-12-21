@@ -140,13 +140,77 @@ struct LibraryView: View {
 
     var body: some View {
         NavigationStack(path: $router.libraryPath) {
-            Group {
-                if isLoading {
-                    librarySkeleton
-                } else {
-                    feedContent
+            libraryRootContent
+                .task {
+                    await loadContent()
+                    await accountState.restoreSession()
+                    await accountState.fetchAccountInfo()
+                    Task {
+                        await SyncBridge.checkAndSyncIfStale()
+                        await loadContent()
+                    }
                 }
+                .task(id: isLoading) {
+                    guard !isLoading else { return }
+                    let urls = (playlists.map(\.thumbnailUrl) + albums.map(\.thumbnailUrl) + artists.map(\.thumbnailUrl) + podcasts.map(\.thumbnailUrl))
+                        .compactMap { $0 }
+                        .compactMap(URL.init)
+                    await ImagePreloader.shared.preload(urls)
+                }
+                .task(id: trimmedQuery) {
+                    await searchSongs(trimmedQuery)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .libraryOrganizationDidChange)) { _ in
+                    Task {
+                        // A removed custom cover can bring new playlist artwork with it
+                        async let rows = try? Self.fetchPlaylists()
+                        organization = await LibraryOrganizer.load()
+                        if let rows = await rows { playlists = rows }
+                    }
+                }
+                .refreshable {
+                    await SyncBridge.forceFullSync()
+                    await loadContent()
+                }
+                .destructiveConfirm(
+                    "Delete Playlist",
+                    isPresented: .init(
+                        get: { playlistToDelete != nil },
+                        set: { if !$0 { playlistToDelete = nil } }
+                    ),
+                    message: Text("Are you sure you want to delete \"\(playlistToDelete?.name ?? "")\"?"),
+                    confirmTitle: "Delete"
+                ) {
+                    if let p = playlistToDelete {
+                        Task { await deletePlaylist(p) }
+                    }
+                }
+                .textPrompt(
+                    "New Folder",
+                    isPresented: $showNewFolderPrompt,
+                    placeholder: "Folder name",
+                    text: $newFolderName,
+                    okTitle: "Create"
+                ) {
+                    let name = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !name.isEmpty else { return }
+                    LibraryOrganizer.perform { try await LibraryOrganizer.createFolder(name: name) }
+                }
+                .renameFolderPrompt($folderToRename, name: $folderRenameText)
+                .sheet(item: $organizingPlaylist) { playlist in
+                    PlaylistOrganizeSheet(playlistId: playlist.id, playlistName: playlist.name)
+                }
+        }
+    }
+
+    private var libraryRootContent: some View {
+        Group {
+            if isLoading {
+                librarySkeleton
+            } else {
+                feedContent
             }
+        }
             .frame(maxHeight: .infinity, alignment: .top)
             .themedBackground()
             .navigationTitle("Library")
@@ -183,67 +247,7 @@ struct LibraryView: View {
                     .transition(.scale(scale: 0.9).combined(with: .opacity))
                 }
             }
-            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: showCreateDialog)
-            .task {
-                await loadContent()
-                await accountState.restoreSession()
-                await accountState.fetchAccountInfo()
-                Task {
-                    await SyncBridge.checkAndSyncIfStale()
-                    await loadContent()
-                }
-            }
-            .task(id: isLoading) {
-                guard !isLoading else { return }
-                let urls = (playlists.map(\.thumbnailUrl) + albums.map(\.thumbnailUrl) + artists.map(\.thumbnailUrl) + podcasts.map(\.thumbnailUrl))
-                    .compactMap { $0 }
-                    .compactMap(URL.init)
-                await ImagePreloader.shared.preload(urls)
-            }
-            .task(id: trimmedQuery) {
-                await searchSongs(trimmedQuery)
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .libraryOrganizationDidChange)) { _ in
-                Task {
-                    // A removed custom cover can bring new playlist artwork with it
-                    async let rows = try? Self.fetchPlaylists()
-                    organization = await LibraryOrganizer.load()
-                    if let rows = await rows { playlists = rows }
-                }
-            }
-            .refreshable {
-                await SyncBridge.forceFullSync()
-                await loadContent()
-            }
-            .destructiveConfirm(
-                "Delete Playlist",
-                isPresented: .init(
-                    get: { playlistToDelete != nil },
-                    set: { if !$0 { playlistToDelete = nil } }
-                ),
-                message: Text("Are you sure you want to delete \"\(playlistToDelete?.name ?? "")\"?"),
-                confirmTitle: "Delete"
-            ) {
-                if let p = playlistToDelete {
-                    Task { await deletePlaylist(p) }
-                }
-            }
-            .textPrompt(
-                "New Folder",
-                isPresented: $showNewFolderPrompt,
-                placeholder: "Folder name",
-                text: $newFolderName,
-                okTitle: "Create"
-            ) {
-                let name = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !name.isEmpty else { return }
-                LibraryOrganizer.perform { try await LibraryOrganizer.createFolder(name: name) }
-            }
-            .renameFolderPrompt($folderToRename, name: $folderRenameText)
-            .sheet(item: $organizingPlaylist) { playlist in
-                PlaylistOrganizeSheet(playlistId: playlist.id, playlistName: playlist.name)
-            }
-        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: showCreateDialog)
     }
 
     // MARK: - Filter Bar
