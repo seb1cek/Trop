@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.21",
-          "buildVersion": "32",
-          "date": "2026-12-21T01:03:49Z",
-          "localizedDescription": "Nightly build #32: Add Quick Actions, Row Swipe, Lyrics & Recap Share Cards, Per-Device EQ, Driving Mode, and Shake Gesture",
+          "version": "0.1.23",
+          "buildVersion": "34",
+          "date": "2026-12-21T01:22:32Z",
+          "localizedDescription": "Nightly build #34: Fix stored property in PlayerController extension (use static var)",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40884545,
+          "size": 40906157,
           "minOSVersion": "26.0"
         }
       ]
