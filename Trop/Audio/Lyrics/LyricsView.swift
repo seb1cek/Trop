@@ -157,6 +157,9 @@ struct LyricsView<ProgressSlider: View>: View {
                         }
                     }
                     .onAppear {
+                        if settings.keepScreenAwakeOnLyrics {
+                            UIApplication.shared.isIdleTimerDisabled = true
+                        }
                         scrollProxy = proxy
                         // `activeIndex` may already be past 0 when the view
                         // appears (opening lyrics mid-song), so center it once
@@ -180,6 +183,12 @@ struct LyricsView<ProgressSlider: View>: View {
             if userHasScrolled && !lines.isEmpty {
                 resyncButton
             }
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        .onChange(of: settings.keepScreenAwakeOnLyrics) { _, keepAwake in
+            UIApplication.shared.isIdleTimerDisabled = keepAwake
         }
     }
 
