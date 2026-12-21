@@ -157,7 +157,7 @@ struct FullPlayerView: View {
                                         Label("Turn Off Automix", systemImage: "xmark.circle")
                                     }
                                 } label: {
-                                    AutomixIndicatorBadge(styleName: crossfade.activeMixStyleName)
+                                    AutomixIndicatorBadge(styleName: crossfade.activeMixDetail ?? crossfade.activeMixStyleName, progress: crossfade.mixProgress)
                                 }
                                 .padding(.bottom, 8)
                                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
@@ -750,6 +750,7 @@ extension Animation {
 /// Apple Music-style glowing Automix indicator pill shown while two tracks are blending
 private struct AutomixIndicatorBadge: View {
     let styleName: String?
+    var progress: Double = 0
 
     var body: some View {
         HStack(spacing: 6) {
@@ -758,11 +759,23 @@ private struct AutomixIndicatorBadge: View {
                 .symbolEffect(.variableColor.iterative, isActive: true)
             Text(styleName.map { "Automix · \($0)" } ?? "Automix")
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
-        .background(.ultraThinMaterial, in: Capsule())
+        .background {
+            ZStack(alignment: .leading) {
+                Capsule().fill(.ultraThinMaterial)
+                GeometryReader { geo in
+                    Capsule()
+                        .fill(.white.opacity(0.22))
+                        .frame(width: max(0, geo.size.width * min(1, max(0, progress))))
+                        .animation(.linear(duration: 0.1), value: progress)
+                }
+            }
+            .clipShape(Capsule())
+        }
         .overlay(
             Capsule()
                 .strokeBorder(.white.opacity(0.28), lineWidth: 0.8)
