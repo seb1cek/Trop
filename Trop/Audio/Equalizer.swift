@@ -39,4 +39,20 @@ enum EqualizerPresets {
         EqualizerPreset(id: "vocal", name: "Vocal", gains: [-2, -1, 0, 1, 3, 4, 3, 1, 0, -2]),
         EqualizerPreset(id: "loudness", name: "Loudness", gains: [4, 3, 2, 1, 0, 1, 2, 3, 4, 5])
     ]
+
+    /// Headphone Auto-EQ correction profiles mapped to `equalizerFrequencies`.
+    static let autoEQ: [EqualizerPreset] = [
+        EqualizerPreset(id: "auto_airpods_pro2", name: "AirPods Pro 2", gains: [1, 1, -1, 0, 1, 0, -1, 1, 2, 1]),
+        EqualizerPreset(id: "auto_airpods_4", name: "AirPods 4", gains: [3, 2, 0, -1, 0, 1, 2, 1, 0, -1]),
+        EqualizerPreset(id: "auto_sony_xm5", name: "Sony WH-1000XM5", gains: [-2, -3, -2, 0, 1, 2, 1, 1, 2, 1]),
+        EqualizerPreset(id: "auto_sony_xm4", name: "Sony WH-1000XM4", gains: [-3, -4, -3, -1, 1, 2, 2, 2, 2, 1]),
+        EqualizerPreset(id: "auto_bose_qc_ultra", name: "Bose QC Ultra", gains: [-1, -2, -1, 0, 1, 2, 1, 0, 1, 0]),
+        EqualizerPreset(id: "auto_hd600", name: "Sennheiser HD 600", gains: [4, 3, 1, 0, 0, -1, 0, 1, 1, 0]),
+        EqualizerPreset(id: "auto_beats_studio_pro", name: "Beats Studio Pro", gains: [-2, -2, -1, 0, 1, 1, 2, 2, 1, 0]),
+        EqualizerPreset(id: "auto_earpods", name: "Apple EarPods", gains: [5, 4, 2, 0, 0, -1, 1, 2, 1, 0])
+    ]
+
+    static var allWithAutoEQ: [EqualizerPreset] {
+        all + autoEQ
+    }
 }

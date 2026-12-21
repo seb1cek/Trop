@@ -331,6 +331,9 @@ final class SettingsStore {
     var equalizerEnabled: Bool {
         didSet { Self.defaults.set(equalizerEnabled, forKey: Keys.equalizerEnabled) }
     }
+    var equalizerLimiterEnabled: Bool {
+        didSet { Self.defaults.set(equalizerLimiterEnabled, forKey: Keys.equalizerLimiterEnabled) }
+    }
 
     /// The id of the selected preset, or "custom" when the user edited bands manually.
     var equalizerPresetID: String {
@@ -490,6 +493,12 @@ final class SettingsStore {
 
     var showQuickPicks: Bool {
         didSet { Self.defaults.set(showQuickPicks, forKey: Keys.showQuickPicks) }
+    }
+    var hideHomePodcasts: Bool {
+        didSet { Self.defaults.set(hideHomePodcasts, forKey: Keys.hideHomePodcasts) }
+    }
+    var compactHomeShortcutsOnly: Bool {
+        didSet { Self.defaults.set(compactHomeShortcutsOnly, forKey: Keys.compactHomeShortcutsOnly) }
     }
 
     var topListsLength: Int {
@@ -657,6 +666,7 @@ final class SettingsStore {
         static let showIntervalIndicator = "settings.showIntervalIndicator"
         static let romanizeCurrentTrack = "settings.romanizeCurrentTrack"
         static let equalizerEnabled = "settings.equalizerEnabled"
+        static let equalizerLimiterEnabled = "settings.equalizerLimiterEnabled"
         static let equalizerPresetID = "settings.equalizerPresetID"
         static let equalizerGains = "settings.equalizerGains"
         static let audioQuality = "settings.audioQuality"
@@ -689,6 +699,8 @@ final class SettingsStore {
         static let artworkSwipeNavigation = "settings.artworkSwipeNavigation"
         static let hideExplicit = "settings.hideExplicit"
         static let showQuickPicks = "settings.showQuickPicks"
+        static let hideHomePodcasts = "settings.hideHomePodcasts"
+        static let compactHomeShortcutsOnly = "settings.compactHomeShortcutsOnly"
         static let topListsLength = "settings.topListsLength"
         static let contentCountry = "settings.contentCountry"
         static let disabledLyricsProviders = "settings.disabledLyricsProviders"
@@ -745,6 +757,7 @@ final class SettingsStore {
         showIntervalIndicator = Self.load(Keys.showIntervalIndicator, default: true)
         romanizeCurrentTrack = Self.load(Keys.romanizeCurrentTrack, default: true)
         equalizerEnabled = Self.load(Keys.equalizerEnabled, default: false)
+        equalizerLimiterEnabled = Self.load(Keys.equalizerLimiterEnabled, default: true)
         equalizerPresetID = Self.loadString(Keys.equalizerPresetID, default: "flat")
         if let saved = d.array(forKey: Keys.equalizerGains) as? [Double], saved.count == equalizerFrequencies.count {
             equalizerGains = saved
@@ -779,6 +792,8 @@ final class SettingsStore {
         artworkSwipeNavigation = Self.load(Keys.artworkSwipeNavigation, default: true)
         hideExplicit = Self.load(Keys.hideExplicit, default: false)
         showQuickPicks = Self.load(Keys.showQuickPicks, default: true)
+        hideHomePodcasts = Self.load(Keys.hideHomePodcasts, default: false)
+        compactHomeShortcutsOnly = Self.load(Keys.compactHomeShortcutsOnly, default: false)
         topListsLength = Self.load(Keys.topListsLength, default: 8)
         contentCountry = Self.loadString(Keys.contentCountry, default: "US")
         disabledLyricsProviders = Set(d.stringArray(forKey: Keys.disabledLyricsProviders) ?? [])

@@ -72,6 +72,25 @@ struct HomeScreenView: View {
         }
     }
 
+    private var filteredHomeSections: [HomeSection] {
+        var sections = viewModel.homeSections
+        if settings.hideHomePodcasts {
+            sections = sections.filter { section in
+                let title = section.displayTitle.lowercased()
+                return !title.contains("podcast") && !title.contains("episode")
+            }
+        }
+        if settings.compactHomeShortcutsOnly {
+            let shortcuts = sections.filter {
+                if case .quickPicks = $0 { return true }
+                if case .keepListening = $0 { return true }
+                return false
+            }
+            return shortcuts.isEmpty ? Array(sections.prefix(2)) : shortcuts
+        }
+        return sections
+    }
+
     private var homescreenContent: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
@@ -83,9 +102,9 @@ struct HomeScreenView: View {
                     )
                 }
 
-                ForEach(viewModel.homeSections.indices, id: \.self) { index in
-                    let section = viewModel.homeSections[index]
-                    sectionView(for: section)
+                let sections = filteredHomeSections
+                ForEach(sections.indices, id: \.self) { index in
+                    sectionView(for: sections[index])
                 }
 
                 GeometryReader { _ in

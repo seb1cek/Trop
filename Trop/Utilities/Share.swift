@@ -13,13 +13,46 @@ import UIKit
 /// the copy-pasted window lookup in SongMenuSheet and PlaylistMoreSheet.
 /// Pass `afterDismiss` when the sheet must close first (presentation is then
 /// deferred slightly so the dismiss animation wins the window).
+private let trackingQueryKeys: Set<String> = [
+    "si", "feature", "pp", "ab_channel", "fbclid", "gclid", "igsh", "ref", "ref_src"
+]
+
+/// Removes tracking parameters (e.g. `?si=...`, `utm_*`) from shared URLs.
+func cleanShareURL(_ url: URL) -> URL {
+    guard !url.isFileURL,
+          var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+          let queryItems = components.queryItems, !queryItems.isEmpty else {
+        return url
+    }
+    let filtered = queryItems.filter { item in
+        let name = item.name.lowercased()
+        return !name.hasPrefix("utm_") && !trackingQueryKeys.contains(name)
+    }
+    components.queryItems = filtered.isEmpty ? nil : filtered
+    return components.url ?? url
+}
+
+private func sanitizeShareItem(_ item: Any) -> Any {
+    if let url = item as? URL {
+        return cleanShareURL(url)
+    }
+    if let string = item as? String,
+       let url = URL(string: string),
+       let scheme = url.scheme?.lowercased(),
+       scheme == "http" || scheme == "https" {
+        return cleanShareURL(url).absoluteString
+    }
+    return item
+}
+
 @MainActor
 func presentShareSheet(items: [Any], afterDismiss dismiss: (() -> Void)? = nil) {
+    let cleanedItems = items.map(sanitizeShareItem)
     guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
           let window = scene.windows.first(where: { $0.isKeyWindow }),
           let root = window.rootViewController else { return }
     let present = {
-        let activityVC = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let activityVC = UIActivityViewController(activityItems: cleanedItems, applicationActivities: nil)
         if let popover = activityVC.popoverPresentationController {
             popover.sourceView = window
             popover.sourceRect = CGRect(x: window.bounds.midX, y: window.bounds.midY, width: 0, height: 0)
@@ -48,7 +81,7 @@ final class SongShareActivityItemSource: NSObject, UIActivityItemSource {
     private let thumbnail: UIImage?
 
     init(url: URL, title: String, thumbnail: UIImage?) {
-        self.item = url
+        self.item = cleanShareURL(url)
         self.title = title
         self.thumbnail = thumbnail
         super.init()

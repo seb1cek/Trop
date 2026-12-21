@@ -26,6 +26,8 @@ struct EqualizerView: View {
                     .padding(.horizontal, 20)
 
                 presetStrip(settings: settings)
+
+                autoEQSection(settings: settings)
             }
             .padding(.top, 20)
         }
@@ -112,6 +114,22 @@ struct EqualizerView: View {
             }
             .font(.caption2)
             .foregroundStyle(.secondary)
+
+            Divider()
+                .padding(.top, 2)
+
+            Toggle(isOn: $settings.equalizerLimiterEnabled) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Soft Limiter")
+                        .font(.subheadline.weight(.medium))
+                    Text("Prevents clipping when boosting bass or Auto-EQ bands.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .onChange(of: settings.equalizerLimiterEnabled) { _, _ in
+                PlayerController.shared.applyPlaybackSettings()
+            }
         }
         .padding(16)
         .background(
@@ -158,6 +176,52 @@ struct EqualizerView: View {
             }
             .padding(.horizontal, 20)
         }
+    }
+
+    // MARK: - Headphone Auto-EQ
+
+    private func autoEQSection(settings: SettingsStore) -> some View {
+        @Bindable var settings = settings
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Headphone Auto-EQ")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 20)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(EqualizerPresets.autoEQ, id: \.id) { preset in
+                        let isSelected = settings.equalizerEnabled && settings.equalizerPresetID == preset.id
+                        Button {
+                            settings.equalizerEnabled = true
+                            settings.equalizerGains = preset.gains
+                            settings.equalizerPresetID = preset.id
+                            PlayerController.shared.applyPlaybackSettings()
+                            deviceEQ.saveCurrentEQToActiveDevice()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "headphones")
+                                    .font(.caption.weight(.semibold))
+                                Text(preset.name)
+                                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(
+                                Capsule().fill(
+                                    isSelected
+                                        ? settings.accentColor
+                                        : Color.themed(\.groupedRow, else: Color(.secondarySystemGroupedBackground))
+                                )
+                            )
+                            .foregroundStyle(isSelected ? Color.white : Color.primary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+        .padding(.bottom, 24)
     }
 }
 

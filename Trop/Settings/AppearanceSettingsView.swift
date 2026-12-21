@@ -9,6 +9,7 @@ import SwiftUI
 
 struct AppearanceSettingsView: View {
     @Environment(SettingsStore.self) private var settings
+    @State private var currentIconName: String? = UIApplication.shared.alternateIconName
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 14), count: 6)
 
@@ -91,6 +92,49 @@ struct AppearanceSettingsView: View {
             }
 
             Section {
+                SettingsToggleRow("Hide Podcasts", icon: "mic.slash", isOn: $settings.hideHomePodcasts)
+                SettingsToggleRow("Shortcuts Only", icon: "square.grid.2x2", isOn: $settings.compactHomeShortcutsOnly)
+            } header: {
+                Text("Home Filters")
+            } footer: {
+                Text("Hide podcast shelves or keep Home focused on Quick Picks and Keep Listening.")
+            }
+
+            if UIApplication.shared.supportsAlternateIcons {
+                Section {
+                    Button {
+                        setAppIcon(nil)
+                    } label: {
+                        HStack {
+                            Label("Default", systemImage: "app.fill")
+                            Spacer()
+                            if currentIconName == nil {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(settings.accentColor)
+                            }
+                        }
+                    }
+                    .foregroundStyle(.primary)
+
+                    Button {
+                        setAppIcon("AppIconDark")
+                    } label: {
+                        HStack {
+                            Label("Dark", systemImage: "moon.fill")
+                            Spacer()
+                            if currentIconName == "AppIconDark" {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(settings.accentColor)
+                            }
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                } header: {
+                    Text("App Icon")
+                }
+            }
+
+            Section {
                 SettingsToggleRow("Haptic Feedback", icon: "iphone.radiowaves.left.and.right", isOn: $settings.hapticsEnabled)
                 Picker("Default Tab", selection: $settings.defaultTab) {
                     Text("Home").tag(0)
@@ -107,5 +151,16 @@ struct AppearanceSettingsView: View {
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
         .miniPlayerTracksScroll()
+    }
+
+    private func setAppIcon(_ name: String?) {
+        guard UIApplication.shared.alternateIconName != name else { return }
+        UIApplication.shared.setAlternateIconName(name) { error in
+            if error == nil {
+                Task { @MainActor in
+                    currentIconName = name
+                }
+            }
+        }
     }
 }

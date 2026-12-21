@@ -628,6 +628,9 @@ extension PlayerController {
                     .joined(separator: ";")
                 if !entries.isEmpty {
                     filters.append("firequalizer=gain_entry=\"\(entries)\"")
+                    if settings.equalizerLimiterEnabled {
+                        filters.append("alimiter=limit=0.95:attack=5:release=50")
+                    }
                 }
             }
             if norm {
