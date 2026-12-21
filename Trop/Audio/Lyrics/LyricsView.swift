@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Translation
 
 struct LyricsView<ProgressSlider: View>: View {
     private let np = NowPlaying.shared
@@ -26,6 +27,8 @@ struct LyricsView<ProgressSlider: View>: View {
     @State private var ringGaps: [Int: InstrumentalGap] = [:]
     @State private var activeGapAfterIndex: Int?
     @State private var romanizedLines: [String?] = []
+    @State private var translatedLines: [String?] = []
+    @State private var translationConfig: TranslationSession.Configuration?
     @State private var loadedVideoId: String?
     @State private var loadedLineIDs: [UUID] = []
 
@@ -76,6 +79,16 @@ struct LyricsView<ProgressSlider: View>: View {
         .onChange(of: settings.lyricsOffsetSeconds) { _, _ in updateActiveLine() }
         .onChange(of: settings.romanizeCurrentTrack) { _, _ in
             Task { await rebuildRomanization() }
+        }
+        .onChange(of: settings.translateLyrics) { _, _ in
+            refreshTranslationConfig()
+        }
+        .onChange(of: settings.lyricsTranslationLanguage) { _, _ in
+            translatedLines = []
+            refreshTranslationConfig()
+        }
+        .translationTask(translationConfig) { session in
+            await runTranslation(using: session)
         }
         .onChange(of: LyricsState.shared.refreshToken) { _, _ in
             Task { await loadLyrics() }
@@ -291,6 +304,7 @@ struct LyricsView<ProgressSlider: View>: View {
         let gap = ringGaps[index]
         let showRing = settings.showIntervalIndicator && gap != nil && activeGapAfterIndex == index
         let romanized = romanization(for: index)
+        let translated = translation(for: index)
 
         return VStack(spacing: 0) {
             let nextStart: TimeInterval? = (index + 1 < lines.count) ? lines[index + 1].startTime : (np.duration > 0 ? np.duration : nil)
@@ -306,6 +320,7 @@ struct LyricsView<ProgressSlider: View>: View {
                 endTime: nextStart,
                 words: line.words,
                 romanizedText: romanized,
+                translatedText: translated,
                 onTap: {
                     if let t = line.startTime {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -350,6 +365,64 @@ struct LyricsView<ProgressSlider: View>: View {
         guard settings.romanizeCurrentTrack,
               romanizedLines.indices.contains(index) else { return nil }
         return romanizedLines[index]
+    }
+
+    private func translation(for index: Int) -> String? {
+        guard settings.translateLyrics,
+              translatedLines.indices.contains(index) else { return nil }
+        return translatedLines[index]
+    }
+
+    private func refreshTranslationConfig() {
+        guard settings.translateLyrics, !lines.isEmpty else {
+            translatedLines = []
+            translationConfig = nil
+            return
+        }
+        let target = Locale.Language(identifier: settings.lyricsTranslationLanguage)
+        if translationConfig?.target == target {
+            translationConfig?.invalidate()
+        } else {
+            translationConfig = TranslationSession.Configuration(source: nil, target: target)
+        }
+    }
+
+    private func runTranslation(using session: TranslationSession) async {
+        let snapshot = await MainActor.run { () -> (Bool, [LyricLine], String?) in
+            (settings.translateLyrics, lines, loadedVideoId)
+        }
+        guard snapshot.0, !snapshot.1.isEmpty else {
+            await MainActor.run { translatedLines = [] }
+            return
+        }
+        let requests: [TranslationSession.Request] = snapshot.1.enumerated().compactMap { index, line in
+            let trimmed = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed != "♪" else { return nil }
+            return TranslationSession.Request(sourceText: trimmed, clientIdentifier: String(index))
+        }
+        guard !requests.isEmpty else {
+            await MainActor.run { translatedLines = [] }
+            return
+        }
+        do {
+            let responses = try await session.translations(from: requests)
+            var output = Array<String?>(repeating: nil, count: snapshot.1.count)
+            for response in responses {
+                guard let idStr = response.clientIdentifier, let idx = Int(idStr),
+                      snapshot.1.indices.contains(idx) else { continue }
+                let original = snapshot.1[idx].text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let target = response.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !target.isEmpty, target.caseInsensitiveCompare(original) != .orderedSame {
+                    output[idx] = target
+                }
+            }
+            await MainActor.run {
+                guard self.loadedVideoId == snapshot.2 else { return }
+                self.translatedLines = output
+            }
+        } catch {
+            // Silently keep original lyrics when translation pack is unavailable or cancelled.
+        }
     }
 
     /// Blank / ♪-only timestamped lines declare instrumental spans.
@@ -536,6 +609,8 @@ struct LyricsView<ProgressSlider: View>: View {
             loadedLineIDs = resultIDs
             updateActiveLine()
             await rebuildRomanization()
+            translatedLines = []
+            refreshTranslationConfig()
         } catch {}
     }
 
@@ -683,6 +758,8 @@ private struct LyricsLineView: View {
     var words: [LyricWord] = []
     /// Romanized variant rendered under the main line.
     var romanizedText: String?
+    /// Translated variant rendered under the main line.
+    var translatedText: String?
     let onTap: () -> Void
 
     @State private var anchorTime: TimeInterval = NowPlaying.shared.currentTime
@@ -723,6 +800,14 @@ private struct LyricsLineView: View {
                     Text(romanizedText)
                         .font(.system(size: max(12, fontSize * 0.55), weight: .medium))
                         .foregroundStyle(Color.white.opacity(isActive ? 0.8 : 0.55))
+                        .multilineTextAlignment(alignment.multilineTextAlignment)
+                }
+
+                if let translatedText, !translatedText.isEmpty {
+                    Text(translatedText)
+                        .font(.system(size: max(12, fontSize * 0.52), weight: .regular))
+                        .italic()
+                        .foregroundStyle(Color.white.opacity(isActive ? 0.78 : 0.45))
                         .multilineTextAlignment(alignment.multilineTextAlignment)
                 }
             }

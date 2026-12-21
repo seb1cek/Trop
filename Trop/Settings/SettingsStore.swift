@@ -326,6 +326,16 @@ final class SettingsStore {
         didSet { Self.defaults.set(romanizeCurrentTrack, forKey: Keys.romanizeCurrentTrack) }
     }
 
+    /// Translates lyric lines on-device using Apple's Translation framework.
+    var translateLyrics: Bool {
+        didSet { Self.defaults.set(translateLyrics, forKey: Keys.translateLyrics) }
+    }
+
+    /// ISO language code target for lyric translations (e.g. "cs", "en").
+    var lyricsTranslationLanguage: String {
+        didSet { Self.defaults.set(lyricsTranslationLanguage, forKey: Keys.lyricsTranslationLanguage) }
+    }
+
     // MARK: - Playback
 
     var equalizerEnabled: Bool {
@@ -665,6 +675,8 @@ final class SettingsStore {
         static let perSongLyricsOffsets = "settings.perSongLyricsOffsets"
         static let showIntervalIndicator = "settings.showIntervalIndicator"
         static let romanizeCurrentTrack = "settings.romanizeCurrentTrack"
+        static let translateLyrics = "settings.translateLyrics"
+        static let lyricsTranslationLanguage = "settings.lyricsTranslationLanguage"
         static let equalizerEnabled = "settings.equalizerEnabled"
         static let equalizerLimiterEnabled = "settings.equalizerLimiterEnabled"
         static let equalizerPresetID = "settings.equalizerPresetID"
@@ -756,6 +768,8 @@ final class SettingsStore {
         perSongLyricsOffsets = (Self.defaults.dictionary(forKey: Keys.perSongLyricsOffsets) as? [String: Double]) ?? [:]
         showIntervalIndicator = Self.load(Keys.showIntervalIndicator, default: true)
         romanizeCurrentTrack = Self.load(Keys.romanizeCurrentTrack, default: true)
+        translateLyrics = Self.load(Keys.translateLyrics, default: false)
+        lyricsTranslationLanguage = Self.loadString(Keys.lyricsTranslationLanguage, default: "cs")
         equalizerEnabled = Self.load(Keys.equalizerEnabled, default: false)
         equalizerLimiterEnabled = Self.load(Keys.equalizerLimiterEnabled, default: true)
         equalizerPresetID = Self.loadString(Keys.equalizerPresetID, default: "flat")

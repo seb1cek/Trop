@@ -38,6 +38,30 @@ struct LyricsSettingsView: View {
             }
 
             Section {
+                SettingsToggleRow(
+                    "Translate Lyrics",
+                    icon: "translate",
+                    isOn: $settings.translateLyrics
+                )
+                Picker(selection: $settings.lyricsTranslationLanguage) {
+                    Text("Czech").tag("cs")
+                    Text("English").tag("en")
+                    Text("Slovak").tag("sk")
+                    Text("German").tag("de")
+                    Text("Spanish").tag("es")
+                    Text("French").tag("fr")
+                    Text("Polish").tag("pl")
+                    Text("Japanese").tag("ja")
+                } label: {
+                    Label("Target Language", systemImage: "character.bubble")
+                }
+            } header: {
+                Text("Translation")
+            } footer: {
+                Text("Uses on-device translation to display translated lines beneath each lyric.")
+            }
+
+            Section {
                 NavigationLink {
                     LyricsProviderOrderView()
                 } label: {

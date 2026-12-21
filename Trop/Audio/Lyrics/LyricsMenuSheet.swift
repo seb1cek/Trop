@@ -66,6 +66,28 @@ struct LyricsMenuSheet: View {
                         .tint(settings.accentColor)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
+
+                        MenuDivider()
+
+                        Toggle(isOn: $settings.translateLyrics) {
+                            HStack(spacing: 14) {
+                                Image(systemName: "translate")
+                                    .font(.system(size: 18))
+                                    .foregroundStyle(settings.accentColor)
+                                    .frame(width: 26)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Translate Lyrics")
+                                        .font(.body)
+                                        .foregroundStyle(.primary)
+                                    Text(settings.lyricsTranslationLanguage.uppercased())
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .tint(settings.accentColor)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                 }
             }
             .navigationTitle("Lyrics")
