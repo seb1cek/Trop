@@ -85,20 +85,37 @@ struct FullPlayerView: View {
 
                 // One artwork view shrinks into the queue header; kept at opacity 0 in video mode so it fades, not cuts
                 let songArtworkVisible = !showLyrics && !showQueue && !np.isVideoMode
-                if !showLyrics {
-                    songArtwork
-                        .compositingGroup()
-                        .mask { artworkMask(inQueue: artworkInQueue) }
-                        .clipShape(.rect(cornerRadius: artworkInQueue ? 8 : 0, style: .continuous))
-                        .matchedGeometryEffect(
-                            id: artworkInQueue ? QueueMorphID.queueArtwork : QueueMorphID.heroArtwork,
-                            in: queueMorph,
-                            isSource: false
-                        )
-                        .opacity(np.isVideoMode ? 0 : 1)
-                        .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
-                        .allowsHitTesting(songArtworkVisible)
-                }
+                songArtwork
+                    .overlay {
+                        if !artworkInQueue && !showLyrics && !np.isVideoMode {
+                            artworkImage
+                                .blur(radius: 22)
+                                .mask {
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: .clear, location: 0.56),
+                                            .init(color: .white.opacity(0.65), location: 0.78),
+                                            .init(color: .white, location: 1.0)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                }
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .compositingGroup()
+                    .mask { artworkMask(inQueue: artworkInQueue || showLyrics) }
+                    .clipShape(.rect(cornerRadius: (artworkInQueue || showLyrics) ? 8 : 0, style: .continuous))
+                    .matchedGeometryEffect(
+                        id: showLyrics ? QueueMorphID.lyricsArtwork : (artworkInQueue ? QueueMorphID.queueArtwork : QueueMorphID.heroArtwork),
+                        in: queueMorph,
+                        isSource: false
+                    )
+                    .scaleEffect((!artworkInQueue && !showLyrics && !np.isPlaying) ? 0.965 : 1.0)
+                    .animation(.spring(response: 0.48, dampingFraction: 0.80), value: np.isPlaying)
+                    .opacity((np.isVideoMode || showLyrics) ? 0 : 1)
+                    .allowsHitTesting(songArtworkVisible)
 
                 VStack(spacing: 0) {
                     Capsule()
@@ -120,9 +137,10 @@ struct FullPlayerView: View {
                         LyricsView(
                             showLyrics: $showLyrics,
                             pendingRoute: $pendingRoute,
+                            morphNamespace: queueMorph,
                             progressSlider: { progressSlider(horizontalPadding: horizontalPadding) }
                         )
-                        .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     } else if np.isVideoMode {
                         musicVideoContent
                     } else {
@@ -376,6 +394,7 @@ struct FullPlayerView: View {
                     guard let song = np.queueSongs.indices.contains(np.queueIndex) ? np.queueSongs[np.queueIndex] : nil else { return }
                     Task { await likeStore.toggle(song: song) }
                 }
+                .symbolEffect(.bounce, value: isLiked)
 
                 if np.queueSongs.indices.contains(np.queueIndex) {
                     PlayerOptionsButton {
@@ -647,15 +666,16 @@ private struct PlayerProgressSection: View {
                 Text(DurationFormat.playbackTime(isEditingSlider
                     ? TimeInterval(editingProgress) * np.duration
                     : np.currentTime))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.6))
+                    .font(.caption2.monospacedDigit().weight(isEditingSlider ? .semibold : .regular))
+                    .foregroundStyle(.white.opacity(isEditingSlider ? 0.95 : 0.65))
 
                 Spacer()
 
                 Text(DurationFormat.playbackTime(np.duration))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.6))
+                    .font(.caption2.monospacedDigit().weight(isEditingSlider ? .semibold : .regular))
+                    .foregroundStyle(.white.opacity(isEditingSlider ? 0.95 : 0.65))
             }
+            .animation(.easeOut(duration: 0.18), value: isEditingSlider)
         }
         .padding(.horizontal, horizontalPadding)
     }
@@ -742,6 +762,7 @@ private struct LyricsEntryRow: View {
 enum QueueMorphID: Hashable {
     case heroArtwork
     case queueArtwork
+    case lyricsArtwork
     case title
     case actions
 }

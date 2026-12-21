@@ -14,6 +14,7 @@ struct LyricsView<ProgressSlider: View>: View {
 
     @Binding var showLyrics: Bool
     let pendingRoute: Binding<DetailRoute?>
+    let morphNamespace: Namespace.ID
     @ViewBuilder var progressSlider: () -> ProgressSlider
 
     @ObservedObject private var likeStore = LikeStore.shared
@@ -254,21 +255,21 @@ struct LyricsView<ProgressSlider: View>: View {
     // MARK: - Distance-based Opacity & Scale
 
     private func opacityForDistance(_ distance: Int) -> Double {
-        if userHasScrolled { return distance == 0 ? 1 : 0.78 }
+        if userHasScrolled { return distance == 0 ? 1 : 0.80 }
         switch distance {
         case 0: return 1
-        case 1: return 0.56
-        case 2: return 0.34
-        default: return 0.22
+        case 1: return 0.60
+        case 2: return 0.38
+        default: return 0.25
         }
     }
 
     private func scaleForDistance(_ distance: Int) -> CGFloat {
         if userHasScrolled { return 1 }
         switch distance {
-        case 0: return 1.04
-        case 1: return 0.95
-        default: return 0.91
+        case 0: return 1.06
+        case 1: return 0.96
+        default: return 0.92
         }
     }
 
@@ -276,9 +277,9 @@ struct LyricsView<ProgressSlider: View>: View {
         if userHasScrolled { return 0 }
         switch distance {
         case 0: return 0
-        case 1: return 1.1
-        case 2: return 2.2
-        default: return 3.6
+        case 1: return 0.6
+        case 2: return 1.4
+        default: return 2.4
         }
     }
 
@@ -451,6 +452,7 @@ struct LyricsView<ProgressSlider: View>: View {
                 }
             }
             .buttonStyle(.plain)
+            .matchedGeometryEffect(id: QueueMorphID.lyricsArtwork, in: morphNamespace)
             .accessibilityLabel("Return to main player")
 
             PlayerTitleBlock(title: np.title, artist: np.displayArtist)

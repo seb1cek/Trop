@@ -15,7 +15,11 @@ struct ProgressBar: View {
     let isPlaying: Bool
     let onEditingChanged: (Bool) -> Void
 
+    @State private var isDragging = false
+
     var body: some View {
+        let barHeight: CGFloat = isDragging ? 13 : 8
+
         GeometryReader { geo in
             let width = geo.size.width
             let elapsedWidth = max(0, min(width, width * CGFloat(progress)))
@@ -23,31 +27,40 @@ struct ProgressBar: View {
             ZStack(alignment: .leading) {
                 // Remaining track
                 Capsule()
-                    .fill(.white.opacity(0.20))
-                    .frame(height: 8)
+                    .fill(.white.opacity(isDragging ? 0.28 : 0.20))
+                    .frame(height: barHeight)
 
                 // Elapsed track clipped cleanly inside the rounded bar
                 Capsule()
-                    .fill(.white.opacity(0.88))
-                    .frame(width: elapsedWidth, height: 8)
+                    .fill(.white.opacity(isDragging ? 1.0 : 0.88))
+                    .frame(width: elapsedWidth, height: barHeight)
             }
-            .frame(height: 8)
+            .frame(height: barHeight)
             .clipShape(Capsule())
+            .frame(maxHeight: .infinity, alignment: .center)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
+                        if !isDragging {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.72)) {
+                                isDragging = true
+                            }
+                        }
                         onEditingChanged(true)
                         let loc = value.location.x
                         let percent = max(0, min(1, loc / width))
                         progress = Float(percent)
                     }
                     .onEnded { _ in
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                            isDragging = false
+                        }
                         onEditingChanged(false)
                     }
             )
         }
-        .frame(height: 12)
+        .frame(height: 18)
     }
 }
 
