@@ -91,6 +91,7 @@ struct AppearanceSettingsView: View {
             }
 
             Section {
+                SettingsToggleRow("Haptic Feedback", icon: "iphone.radiowaves.left.and.right", isOn: $settings.hapticsEnabled)
                 Picker("Default Tab", selection: $settings.defaultTab) {
                     Text("Home").tag(0)
                     Text("Library").tag(1)
