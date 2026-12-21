@@ -25,6 +25,7 @@ final class DownloadManager: ObservableObject {
     @Published private(set) var tracks: [DownloadedTrackEntity] = []
     @Published private(set) var persistedDownloadCount = 0
     @Published private(set) var isLoaded = false
+    @Published private(set) var failedDownloadCount = 0
 
     enum DownloadState: Equatable {
         case notStarted
@@ -47,8 +48,9 @@ final class DownloadManager: ObservableObject {
     /// Audio and video fetches in flight, for `delete` to stop
     private var transferTasks: [String: Task<Void, Error>] = [:]
     /// Songs fetched at once; more only share the same bandwidth, so every one of them finishes later
-    private static let maxActiveSongs = 4
+    private static let maxActiveSongs = 3
     private var activeSongs = 0
+    private var failedSongs: [String: SongItem] = [:]
     private var waitingSongs: [(videoId: String, start: CheckedContinuation<Bool, Never>)] = []
     /// One video is saved at a time, as a playlist would fetch dozens at once; the rest wait here
     private var isSavingVideo = false
@@ -297,14 +299,8 @@ extension DownloadManager {
             return
         }
 
-        var bgTask: UIBackgroundTaskIdentifier = .invalid
-        bgTask = UIApplication.shared.beginBackgroundTask(withName: "trop-download-\(videoId)") {
-            UIApplication.shared.endBackgroundTask(bgTask)
-            bgTask = .invalid
-        }
-        defer {
-            if bgTask != .invalid { UIApplication.shared.endBackgroundTask(bgTask) }
-        }
+        failedSongs.removeValue(forKey: videoId)
+        failedDownloadCount = failedSongs.count
 
         let artist = song.artists.map(\.name).joined(separator: ", ")
         let downloadStart = CFAbsoluteTimeGetCurrent()
@@ -315,6 +311,17 @@ extension DownloadManager {
         guard await takeTurn(videoId, first: first) else { return }
         var hasTurn = true
         defer { if hasTurn { endTurn() } }
+
+        // Only allocate an iOS background assertion once this track actually holds an active slot,
+        // preventing large playlists (300+ tracks) from exhausting iOS's background task limit.
+        var bgTask: UIBackgroundTaskIdentifier = .invalid
+        bgTask = UIApplication.shared.beginBackgroundTask(withName: "trop-download-\(videoId)") {
+            UIApplication.shared.endBackgroundTask(bgTask)
+            bgTask = .invalid
+        }
+        defer {
+            if bgTask != .invalid { UIApplication.shared.endBackgroundTask(bgTask) }
+        }
 
         if SettingsStore.shared.wifiOnlyDownloads, !isOnWiFi {
             downloads[videoId] = .failed("Wi-Fi Only is enabled and you are not on Wi-Fi.")
@@ -331,10 +338,7 @@ extension DownloadManager {
 
             setProgress(0.05, for: videoId)
             let resolveStart = CFAbsoluteTimeGetCurrent()
-            let result = try await PlaybackManager.shared.resolve(
-                videoId: videoId,
-                forDownload: true
-            )
+            let result = try await resolveWithRetry(videoId: videoId)
             let resolveElapsed = CFAbsoluteTimeGetCurrent() - resolveStart
             let streamURL = result.streamUrl
             let isAACStream = result.mimeType.lowercased().contains("mp4a")
@@ -443,8 +447,10 @@ extension DownloadManager {
             // Playable now, so it counts as downloaded and can be removed while its video waits
             downloads[videoId] = .completed
             lastReportedProgress.removeValue(forKey: videoId)
-            // Keep lyrics with the file for offline use; the real duration lets providers check the length
-            Task(priority: .utility) { await LyricsService.shared.prefetchForOffline(song: finished) }
+            // Keep lyrics with the file for offline use when not in the middle of a huge batch download
+            if waitingSongs.count < 20 {
+                Task(priority: .utility) { await LyricsService.shared.prefetchForOffline(song: finished) }
+            }
 
             // Videos have their own queue, so the next song needn't wait for this one's
             endTurn()
@@ -472,9 +478,45 @@ extension DownloadManager {
             if downloads[videoId] != .completed {
                 try? fileManager.removeItem(at: fileURL)
             }
+            failedSongs[videoId] = song
+            failedDownloadCount = failedSongs.count
             downloads[videoId] = .failed(userFacingDownloadError(error))
             lastReportedProgress.removeValue(forKey: videoId)
             Log.downloadManager.error("Failed download \(videoId): \(error.localizedDescription)")
+        }
+    }
+
+    /// Resolves a download stream with exponential backoff to survive temporary YouTube 403/429 rate limits.
+    private func resolveWithRetry(videoId: String) async throws -> ResolvedStream {
+        let delays: [Duration] = [.seconds(2), .seconds(5)]
+        var lastError: Error?
+        for attempt in 0...delays.count {
+            if cancelledDownloadIds.contains(videoId) { throw CancellationError() }
+            do {
+                return try await PlaybackManager.shared.resolve(
+                    videoId: videoId,
+                    forDownload: true
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                lastError = error
+                if attempt < delays.count {
+                    try? await Task.sleep(for: delays[attempt])
+                }
+            }
+        }
+        throw lastError ?? DownloadError.invalidStreamURL
+    }
+
+    /// Re-queues all songs that failed during the current session.
+    func retryFailedDownloads() {
+        let toRetry = Array(failedSongs.values)
+        guard !toRetry.isEmpty else { return }
+        failedSongs.removeAll()
+        failedDownloadCount = 0
+        for song in toRetry {
+            Task { await download(song: song) }
         }
     }
 
