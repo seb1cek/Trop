@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.29",
-          "buildVersion": "40",
-          "date": "2026-12-21T09:12:18Z",
-          "localizedDescription": "Nightly build #40: Fix Automix stutter/freeze on handoff and upgrade low-res album artworks",
+          "version": "0.1.35",
+          "buildVersion": "46",
+          "date": "2026-12-21T11:39:56Z",
+          "localizedDescription": "Nightly build #46: Fix EqualizerPresets lookup in SettingsView",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 42077917,
+          "size": 42064953,
           "minOSVersion": "26.0"
         }
       ]
