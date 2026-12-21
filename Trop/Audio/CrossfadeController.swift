@@ -316,14 +316,10 @@ final class CrossfadeController {
         ))
         let modeLabel = plan.automixStyle?.rawValue ?? "crossfade"
         Log.crossfade.info("Priming tail (\(modeLabel)) for \(plan.videoId) at \(Int(plan.fadeStart))s, fade \(Int(plan.fade))s")
-        // Strip heavy normalization/limiter DSP on the tail during overlap so dual-mpv stays smooth
-        let lightBase = PlayerController.shared.audioFilterChain
-            .split(separator: ",")
-            .map(String.init)
-            .filter { !$0.hasPrefix("alimiter=") && !$0.hasPrefix("dynaudnorm=") }
-            .joined(separator: ",")
+        // Keep the main player's full filter chain (including normalization/limiter)
+        // so the handoff to the Automix tail stays at the exact same loudness.
         let tailFilters = Self.tailFilterChain(
-            base: lightBase,
+            base: PlayerController.shared.audioFilterChain,
             automixStyle: plan.automixStyle
         )
         let staticBeatSpeed: Double = {
