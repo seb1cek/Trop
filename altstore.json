@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.19",
-          "buildVersion": "30",
-          "date": "2026-12-21T00:11:23Z",
-          "localizedDescription": "Nightly build #30: Fix resolveWithRetry return type (PlaybackResult) in DownloadManager",
+          "version": "0.1.20",
+          "buildVersion": "31",
+          "date": "2026-12-21T00:26:25Z",
+          "localizedDescription": "Nightly build #31: Show downloaded checkmark icon on downloaded tracks in SongRowView",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 40762964,
+          "size": 40785207,
           "minOSVersion": "26.0"
         }
       ]
