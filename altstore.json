@@ -25,12 +25,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.28",
-          "buildVersion": "39",
-          "date": "2026-12-21T08:49:19Z",
-          "localizedDescription": "Nightly build #39: Nightly build #39",
+          "version": "0.1.29",
+          "buildVersion": "40",
+          "date": "2026-12-21T09:12:18Z",
+          "localizedDescription": "Nightly build #40: Fix Automix stutter/freeze on handoff and upgrade low-res album artworks",
           "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 42074938,
+          "size": 42077917,
           "minOSVersion": "26.0"
         }
       ]
