@@ -62,6 +62,12 @@ final class SearchViewModel {
     /// Live autocomplete rows for the current field text (idle phase only).
     private(set) var suggestions: [YouTubeMusicSearchSuggestion] = []
 
+    /// Direct song/album/artist/playlist matches returned by live suggestions.
+    private var allSuggestedItems: [YTItem] = []
+    var suggestedItems: [YTItem] {
+        SettingsStore.shared.hideExplicit ? allSuggestedItems.filter { !$0.isExplicit } : allSuggestedItems
+    }
+
     /// Query whose results are currently held (if any).
     private(set) var submittedQuery = ""
 
@@ -292,6 +298,7 @@ final class SearchViewModel {
         suggestionsTask?.cancel()
         suggestionsGeneration += 1
         suggestions = []
+        allSuggestedItems = []
 
         updateHistory(query: query)
         cancelTasks()
@@ -381,16 +388,18 @@ final class SearchViewModel {
         let query = fieldText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             suggestions = []
+            allSuggestedItems = []
             return
         }
         suggestionsTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, let self else { return }
-            let rows = await SearchService.shared.suggestions(query: query)
+            let result = await SearchService.shared.suggestions(query: query)
             guard generation == self.suggestionsGeneration,
                   self.phase == .idle,
                   self.fieldText.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
-            self.suggestions = rows
+            self.allSuggestedItems = result.items
+            self.suggestions = result.queries
         }
     }
 
@@ -400,6 +409,7 @@ final class SearchViewModel {
         suggestionsTask?.cancel()
         suggestionsGeneration += 1
         suggestions = []
+        allSuggestedItems = []
         submittedQuery = ""
         results = []
         localSongs = []
@@ -436,6 +446,12 @@ final class SearchViewModel {
     func deleteSearchHistoryEntry(_ entry: SearchHistoryEntity) {
         searchHistory.removeAll { $0.query == entry.query }
         saveHistory()
+    }
+
+    func recordHistory(_ query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        updateHistory(query: trimmed)
     }
 
     private func updateHistory(query: String) {

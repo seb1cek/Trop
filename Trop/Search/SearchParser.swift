@@ -127,6 +127,27 @@ enum SearchParser {
         return merged
     }
 
+    /// Parses direct item matches (songs, playlists, albums, artists) returned
+    /// alongside text query suggestions by `music/get_search_suggestions`.
+    static func parseSuggestionItems(from json: [String: Any]) -> [YTItem] {
+        guard let contents = json["contents"] as? [[String: Any]] else { return [] }
+        var items: [YTItem] = []
+        var seenIds = Set<String>()
+
+        for section in contents {
+            guard let renderer = section["searchSuggestionsSectionRenderer"] as? [String: Any],
+                  let rows = renderer["contents"] as? [[String: Any]] else { continue }
+            for row in rows {
+                if let itemRenderer = row["musicResponsiveListItemRenderer"] as? [String: Any],
+                   let item = YTItem.fromResponsiveListItem(itemRenderer),
+                   seenIds.insert(item.id).inserted {
+                    items.append(item)
+                }
+            }
+        }
+        return items
+    }
+
     // MARK: - Private
 
     private static func groupItemsByType(_ items: [YTItem]) -> [SearchSection] {

@@ -105,18 +105,23 @@ struct SearchView: View {
                     offlineOnly.toggle()
                 }
             } label: {
-                Image(systemName: offlineOnly ? "arrow.down.circle.fill" : "arrow.down.circle")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(offlineOnly ? .white : .primary)
-                    .frame(width: 44, height: 44)
-                    .background(
-                        Circle().fill(
-                            offlineOnly
-                                ? settings.accentColor
-                                : Color.themed(\.fill, else: Color(.systemGray5).opacity(0.6))
-                        )
-                    )
+                Group {
+                    if offlineOnly {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(settings.accentColor))
+                    } else {
+                        Image(systemName: "arrow.down.circle")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 44, height: 44)
+                            .tropCapsuleSurface(interactive: true)
+                    }
+                }
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Offline only search")
 
             Button {
@@ -128,6 +133,7 @@ struct SearchView: View {
                     .frame(width: 44, height: 44)
                     .tropCapsuleSurface(interactive: true)
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("Recognize song")
 
             if !offlineOnly {
@@ -153,10 +159,10 @@ struct SearchView: View {
             }
         } label: {
             Image(systemName: "arrow.up.arrow.down")
-                .font(.body)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(Color.themed(\.fill, else: Color(.systemGray5).opacity(0.6))))
+                .tropCapsuleSurface(interactive: true)
         }
         .accessibilityLabel("Sort results")
     }
@@ -199,7 +205,7 @@ struct SearchView: View {
         } else {
         switch viewModel.phase {
         case .idle:
-            if !viewModel.suggestions.isEmpty {
+            if !viewModel.suggestedItems.isEmpty || !viewModel.suggestions.isEmpty {
                 suggestionsView
             } else if viewModel.searchHistory.isEmpty {
                 noRecentSearchesView
@@ -344,82 +350,238 @@ struct SearchView: View {
         }
     }
 
-    /// Live autocomplete rows — tapping one submits that query.
+    /// Live suggestions: direct song/album/artist/playlist matches first,
+    /// followed by text query suggestions below a subtle divider.
     private var suggestionsView: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(viewModel.suggestions.enumerated()), id: \.offset) { _, suggestion in
-                    Button {
-                        submit(suggestion.query)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "magnifyingglass")
-                                .foregroundStyle(settings.accentColor)
-                            Text(suggestion.text)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            Spacer()
+        let items = viewModel.suggestedItems
+        let queries = viewModel.suggestions
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if !items.isEmpty {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        suggestionItemRow(item)
+                        if index < items.count - 1 {
+                            Divider()
+                                .padding(.leading, 70)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                }
 
+                if !items.isEmpty && !queries.isEmpty {
                     Divider()
-                        .padding(.leading, 44)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 4)
+                }
+
+                if !queries.isEmpty {
+                    ForEach(Array(queries.enumerated()), id: \.offset) { index, suggestion in
+                        Button {
+                            submit(suggestion.query)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "magnifyingglass")
+                                    .font(.subheadline)
+                                    .foregroundStyle(settings.accentColor)
+                                    .frame(width: 20)
+                                Text(suggestion.text)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        if index < queries.count - 1 {
+                            Divider()
+                                .padding(.leading, 46)
+                        }
+                    }
                 }
             }
+            .padding(.vertical, 6)
+            .tropSurface(cornerRadius: 20)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 100)
         }
         .scrollIndicators(.automatic)
         .miniPlayerTracksScroll()
     }
 
+    private func suggestionItemRow(_ item: YTItem) -> some View {
+        let isArtist: Bool = {
+            if case .artist = item { return true }
+            return false
+        }()
+        let isPlayable: Bool = {
+            switch item {
+            case .song, .episode: return true
+            default: return false
+            }
+        }()
+
+        return Button {
+            fieldFocused = false
+            viewModel.recordHistory(item.title)
+            handleItemTap(item)
+        } label: {
+            HStack(spacing: 12) {
+                Group {
+                    if isArtist {
+                        AsyncImageView(url: item.thumbnailUrl)
+                            .frame(width: 44, height: 44)
+                            .clipShape(Circle())
+                    } else {
+                        AsyncImageView(url: item.thumbnailUrl)
+                            .frame(width: 44, height: 44)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+
+                    let subtitle = suggestionSubtitle(for: item)
+                    if !subtitle.isEmpty || item.isExplicit {
+                        HStack(spacing: 4) {
+                            if item.isExplicit {
+                                ExplicitBadgeView()
+                            }
+                            if !subtitle.isEmpty {
+                                Text(subtitle)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: isPlayable ? "play.fill" : "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func suggestionSubtitle(for item: YTItem) -> String {
+        switch item {
+        case .song(let s):
+            let artist = s.artists.map(\.name).filter { !$0.isEmpty }.joined(separator: ", ")
+            let kind = s.isMusicVideo ? "Video" : "Song"
+            return artist.isEmpty ? kind : "\(kind) • \(artist)"
+        case .album(let a):
+            let artist = a.artists.map(\.name).filter { !$0.isEmpty }.joined(separator: ", ")
+            return artist.isEmpty ? "Album" : "Album • \(artist)"
+        case .artist:
+            return "Artist"
+        case .playlist(let p):
+            if let author = p.author, !author.isEmpty {
+                return "Playlist • \(author)"
+            }
+            return "Playlist"
+        case .podcast(let p):
+            if let author = p.author, !author.isEmpty {
+                return "Podcast • \(author)"
+            }
+            return "Podcast"
+        case .episode(let e):
+            let artist = e.artists.map(\.name).filter { !$0.isEmpty }.joined(separator: ", ")
+            return artist.isEmpty ? "Episode" : "Episode • \(artist)"
+        }
+    }
+
+    /// Clean text-only search history list inside a unified glass/translucent container.
     private var searchHistoryView: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+        let history = viewModel.searchHistory
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("Recently searched")
-                        .font(.headline)
-                        .foregroundColor(.primary)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
                     Spacer()
                     Button("Clear") {
                         viewModel.clearSearchHistory()
                     }
-                    .font(.subheadline)
-                    .foregroundColor(settings.accentColor)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(settings.accentColor)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 4)
 
-                ForEach(viewModel.searchHistory, id: \.query) { entry in
-                    Button {
-                        submit(entry.query)
-                    } label: {
-                        HStack {
-                            Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
-                                .foregroundColor(settings.accentColor)
-                            Text(entry.query)
-                                .foregroundColor(.primary)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button(role: .destructive) {
-                            viewModel.deleteSearchHistoryEntry(entry)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(history.enumerated()), id: \.element.query) { index, entry in
+                        HStack(spacing: 12) {
+                            Button {
+                                submit(entry.query)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                                        .font(.subheadline)
+                                        .foregroundStyle(settings.accentColor)
+                                        .frame(width: 20)
+                                    Text(entry.query)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                }
+                                .padding(.vertical, 12)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
 
-                    Divider()
-                        .padding(.leading, 16)
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    viewModel.deleteSearchHistoryEntry(entry)
+                                }
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 30, height: 30)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove \(entry.query)")
+                        }
+                        .padding(.leading, 14)
+                        .padding(.trailing, 8)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                viewModel.deleteSearchHistoryEntry(entry)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+
+                        if index < history.count - 1 {
+                            Divider()
+                                .padding(.leading, 46)
+                        }
+                    }
                 }
+                .padding(.vertical, 4)
+                .tropSurface(cornerRadius: 20)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 100)
         }
         .scrollIndicators(.automatic)
         .miniPlayerTracksScroll()
@@ -523,10 +685,8 @@ struct SearchView: View {
                 }, onNavigate: { pendingRoute = $0 })
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .fill(Color.themed(\.fill, else: Color(.systemGray6)))
-        )
+        .tropSurface(cornerRadius: 18)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func artistCarousel(items: [YTItem]) -> some View {

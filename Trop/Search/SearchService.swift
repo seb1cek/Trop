@@ -28,14 +28,21 @@ actor SearchService {
         return result
     }
 
-    /// YouTube Music autocomplete rows for the live search field.
-    func suggestions(query: String) async -> [YouTubeMusicSearchSuggestion] {
-        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return [] }
+    struct SearchSuggestionsResult {
+        var items: [YTItem] = []
+        var queries: [YouTubeMusicSearchSuggestion] = []
+    }
+
+    /// YouTube Music autocomplete rows and direct item matches for the live search field.
+    func suggestions(query: String) async -> SearchSuggestionsResult {
+        guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return SearchSuggestionsResult() }
         do {
             let json = try await innerTube.musicSearchSuggestions(query: query, client: .webRemix)
-            return YouTubeMusicSearchParser.suggestions(in: json)
+            let items = SearchParser.parseSuggestionItems(from: json)
+            let queries = YouTubeMusicSearchParser.suggestions(in: json)
+            return SearchSuggestionsResult(items: items, queries: queries)
         } catch {
-            return []
+            return SearchSuggestionsResult()
         }
     }
 
