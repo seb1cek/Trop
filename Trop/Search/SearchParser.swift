@@ -232,7 +232,7 @@ enum SearchParser {
 
         case "MUSIC_PAGE_TYPE_PLAYLIST":
             return .playlist(PlaylistItem(
-                id: browseId.replacingOccurrences(of: "VL", with: ""),
+                id: LibraryBrowseParser.normalizePlaylistId(browseId),
                 title: title,
                 author: nil,
                 thumbnailUrl: thumbnailUrl,
@@ -250,7 +250,7 @@ enum SearchParser {
         default:
             if browseId.hasPrefix("VL") {
                 return .playlist(PlaylistItem(
-                    id: browseId.replacingOccurrences(of: "VL", with: ""),
+                    id: LibraryBrowseParser.normalizePlaylistId(browseId),
                     title: title,
                     author: nil,
                     thumbnailUrl: thumbnailUrl,

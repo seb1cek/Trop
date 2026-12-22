@@ -22,7 +22,8 @@ struct AppearanceSettingsView: View {
                 SettingsToggleRow(
                     "Match Artwork",
                     icon: "paintpalette",
-                    isOn: $settings.matchArtwork.animation(.easeInOut(duration: 0.5))
+                    // A spring keeps its speed when a quick second tap turns it around
+                    isOn: $settings.matchArtwork.animation(.smooth(duration: 0.5))
                 )
                 SettingsToggleRow(
                     "Liquid Glass Surfaces",
@@ -82,11 +83,11 @@ struct AppearanceSettingsView: View {
             } header: {
                 Text("Accent Color")
             } footer: {
-                if settings.matchArtwork {
-                    Text("Used when the artwork has no color.")
-                } else {
-                    Text("Applies to buttons, highlights, and selected items.")
-                }
+                Text(
+                    settings.matchArtwork
+                        ? LocalizedStringKey("Used when the artwork has no color.")
+                        : LocalizedStringKey("Applies to buttons, highlights, and selected items.")
+                )
             }
 
             Section {
@@ -158,13 +159,16 @@ struct AppearanceSettingsView: View {
 
             Section {
                 SettingsToggleRow("Haptic Feedback", icon: "iphone.radiowaves.left.and.right", isOn: $settings.hapticsEnabled)
-                Picker("Default Tab", selection: $settings.defaultTab) {
-                    Text("Home").tag(0)
-                    Text("Library").tag(1)
-                    Text("Explore").tag(2)
-                    Text("Search").tag(3)
+                HStack {
+                    Picker("Default Tab", selection: $settings.defaultTab) {
+                        Text("Home").tag(0)
+                        Text("Library").tag(1)
+                        Text("Explore").tag(2)
+                        Text("Search").tag(3)
+                    }
+                    .id(settings.accentIdentity)
+                    .transition(.identity)
                 }
-                .id(settings.accentIdentity)
             } header: {
                 Text("General")
             }
