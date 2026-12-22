@@ -29,6 +29,8 @@ struct LyricsView<ProgressSlider: View>: View {
     @State private var romanizedLines: [String?] = []
     @State private var translatedLines: [String?] = []
     @State private var translationConfig: TranslationSession.Configuration?
+    @State private var translationTask: Task<Void, Never>?
+    @State private var translationError: String?
     @State private var loadedVideoId: String?
     @State private var loadedLineIDs: [UUID] = []
 
@@ -54,6 +56,20 @@ struct LyricsView<ProgressSlider: View>: View {
         VStack(spacing: 0) {
             headerBar
             songInfoRow
+
+            if settings.translateLyrics, let translationError {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption2)
+                    Text(translationError)
+                        .font(.caption2)
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(.ultraThinMaterial))
+                .padding(.top, 4)
+            }
 
             lyricsBody
                 .layoutPriority(1)
@@ -374,12 +390,36 @@ struct LyricsView<ProgressSlider: View>: View {
     }
 
     private func refreshTranslationConfig() {
+        translationTask?.cancel()
+        translationError = nil
+
         guard settings.translateLyrics, !lines.isEmpty else {
             translatedLines = []
             translationConfig = nil
             return
         }
-        let target = Locale.Language(identifier: settings.lyricsTranslationLanguage)
+
+        let targetCode = settings.lyricsTranslationLanguage
+        if let videoId = loadedVideoId,
+           let cached = LyricsOnlineTranslator.cached(videoId: videoId, target: targetCode, count: lines.count) {
+            translatedLines = cached
+            translationConfig = nil
+            return
+        }
+
+        // Apple's on-device Translation framework doesn't support Czech/Slovak;
+        // go directly to the online fallback for those languages.
+        guard LyricsOnlineTranslator.isAppleSupported(targetCode) else {
+            translationConfig = nil
+            let snapshotLines = lines
+            let snapshotVideoId = loadedVideoId
+            translationTask = Task {
+                await runOnlineFallback(lines: snapshotLines, videoId: snapshotVideoId, target: targetCode)
+            }
+            return
+        }
+
+        let target = Locale.Language(identifier: targetCode)
         if translationConfig?.target == target {
             translationConfig?.invalidate()
         } else {
@@ -388,8 +428,8 @@ struct LyricsView<ProgressSlider: View>: View {
     }
 
     private func runTranslation(using session: TranslationSession) async {
-        let snapshot = await MainActor.run { () -> (Bool, [LyricLine], String?) in
-            (settings.translateLyrics, lines, loadedVideoId)
+        let snapshot = await MainActor.run { () -> (Bool, [LyricLine], String?, String) in
+            (settings.translateLyrics, lines, loadedVideoId, settings.lyricsTranslationLanguage)
         }
         guard snapshot.0, !snapshot.1.isEmpty else {
             await MainActor.run { translatedLines = [] }
@@ -416,12 +456,45 @@ struct LyricsView<ProgressSlider: View>: View {
                     output[idx] = target
                 }
             }
+            if let videoId = snapshot.2 {
+                await LyricsOnlineTranslator.store(output, videoId: videoId, target: snapshot.3, count: snapshot.1.count)
+            }
             await MainActor.run {
                 guard self.loadedVideoId == snapshot.2 else { return }
+                self.translationError = nil
                 self.translatedLines = output
             }
+        } catch is CancellationError {
+            return
         } catch {
-            // Silently keep original lyrics when translation pack is unavailable or cancelled.
+            guard !Task.isCancelled else { return }
+            await runOnlineFallback(lines: snapshot.1, videoId: snapshot.2, target: snapshot.3)
+        }
+    }
+
+    private func runOnlineFallback(lines snapshotLines: [LyricLine], videoId: String?, target: String) async {
+        do {
+            let output = try await LyricsOnlineTranslator.translate(lines: snapshotLines, target: target)
+            guard !Task.isCancelled else { return }
+            if let videoId {
+                await LyricsOnlineTranslator.store(output, videoId: videoId, target: target, count: snapshotLines.count)
+            }
+            await MainActor.run {
+                guard self.loadedVideoId == videoId,
+                      self.settings.translateLyrics,
+                      self.settings.lyricsTranslationLanguage == target else { return }
+                self.translationError = nil
+                self.translatedLines = output
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard self.loadedVideoId == videoId,
+                      self.settings.translateLyrics else { return }
+                self.translationError = "Translation unavailable"
+            }
         }
     }
 
@@ -888,5 +961,96 @@ private struct LyricsLineView: View {
                         )
                     )
             }
+    }
+}
+
+
+// MARK: - Online translation fallback
+
+@MainActor
+private enum LyricsOnlineTranslator {
+    private static var cache: [String: [String?]] = [:]
+
+    /// Languages known to be unsupported by Apple's on-device Translation framework.
+    private static let appleUnsupported: Set<String> = ["cs", "sk"]
+
+    static func isAppleSupported(_ languageCode: String) -> Bool {
+        let base = languageCode.lowercased().split(separator: "-").first.map(String.init) ?? languageCode.lowercased()
+        return !appleUnsupported.contains(base)
+    }
+
+    static func cached(videoId: String, target: String, count: Int) -> [String?]? {
+        cache["\(videoId)|\(target)|\(count)"]
+    }
+
+    static func store(_ lines: [String?], videoId: String, target: String, count: Int) {
+        if cache.count > 60 {
+            cache.removeAll()
+        }
+        cache["\(videoId)|\(target)|\(count)"] = lines
+    }
+
+    nonisolated static func translate(lines: [LyricLine], target: String) async throws -> [String?] {
+        var output = Array<String?>(repeating: nil, count: lines.count)
+        let indexed: [(index: Int, text: String)] = lines.enumerated().compactMap { index, line in
+            let trimmed = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed != "♪" else { return nil }
+            return (index, trimmed)
+        }
+        guard !indexed.isEmpty else { return output }
+
+        // Batch lines in chunks so requests stay compact and well under URL length limits.
+        let chunkSize = 25
+        var start = 0
+        while start < indexed.count {
+            try Task.checkCancellation()
+            let end = min(start + chunkSize, indexed.count)
+            let chunk = Array(indexed[start..<end])
+            let joined = chunk.map { $0.text.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n")
+            let translatedText = try await fetchTranslatedText(joined, target: target)
+            let splitLines = translatedText.components(separatedBy: "\n")
+
+            if splitLines.count == chunk.count {
+                for (entry, rawTarget) in zip(chunk, splitLines) {
+                    let cleaned = rawTarget.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !cleaned.isEmpty, cleaned.caseInsensitiveCompare(entry.text) != .orderedSame {
+                        output[entry.index] = cleaned
+                    }
+                }
+            }
+            start = end
+        }
+        return output
+    }
+
+    nonisolated private static func fetchTranslatedText(_ text: String, target: String) async throws -> String {
+        var components = URLComponents(string: "https://translate.googleapis.com/translate_a/single")
+        components?.queryItems = [
+            URLQueryItem(name: "client", value: "gtx"),
+            URLQueryItem(name: "sl", value: "auto"),
+            URLQueryItem(name: "tl", value: target),
+            URLQueryItem(name: "dt", value: "t"),
+            URLQueryItem(name: "q", value: text),
+        ]
+        guard let url = components?.url else { throw URLError(.badURL) }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 12
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [Any],
+              let sentences = root.first as? [Any] else {
+            throw URLError(.cannotParseResponse)
+        }
+        var result = ""
+        for item in sentences {
+            if let pair = item as? [Any], let segment = pair.first as? String {
+                result += segment
+            }
+        }
+        guard !result.isEmpty else { throw URLError(.cannotParseResponse) }
+        return result
     }
 }
