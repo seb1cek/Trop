@@ -14,7 +14,7 @@
       "bundleIdentifier": "com.686udjie.Trop",
       "developerName": "seb1cek (fork of SwiftyMedia/Trop)",
       "subtitle": "YouTube Music client for iOS",
-      "localizedDescription": "A free, open source YouTube Music client for iOS (v0.2.0 fork of SwiftyMedia/Trop) built for an ad-free, customizable listening experience.\n\n• DJ Automix & Equalizer — Club Bass Swap, Filter Wash, Echo Out, Tape Stop, Smart Auto/DJ, Silence Trim, Per-Device EQ, and headphone Auto-EQ\n• Audio/Video Switch — instant mode toggle with power/data saver suspension and live audio quality badge\n• 60 FPS Word-Synced Lyrics — karaoke sweep, blur/glow UI, on-device and online translation fallback with disk cache, quick offset controls, and share cards\n• Liquid Glass & Pure Black OLED — translucent surface toggle, configurable Mesh Gradient intensity, redesigned Quick Picks, and Dark App Icon\n• Smart Offline Cache & Bento Library — offline-only filter/search, playlist offline toggle, queue batch Save, configurable storage limit, and local audio import\n• ListenBrainz & Recap — scrobbling, cross-device Recap sync, local Monthly/Yearly stats, and shareable Recap cards\n• ShazamKit & Siri Shortcuts — built-in song recognition, App Intents, trop:// deep links, song.link share, Google Cast, AirPlay 2 recovery, and Discord Rich Presence\n• Library sync, SponsorBlock, Queue Guard, Smart Shuffle, JSON backup/restore, and in-app update checker\n\nRequires iOS 26 or later. Licensed under GNU GPLv3.",
+      "localizedDescription": "A free, open source YouTube Music client for iOS (v0.2.0 fork of SwiftyMedia/Trop) built for an ad-free, customizable listening experience.\n\n\u2022 DJ Automix & Equalizer \u2014 Club Bass Swap, Filter Wash, Echo Out, Tape Stop, Smart Auto/DJ, Silence Trim, Per-Device EQ, and headphone Auto-EQ\n\u2022 Audio/Video Switch \u2014 instant mode toggle with power/data saver suspension and live audio quality badge\n\u2022 60 FPS Word-Synced Lyrics \u2014 karaoke sweep, blur/glow UI, on-device and online translation fallback with disk cache, quick offset controls, and share cards\n\u2022 Liquid Glass & Pure Black OLED \u2014 translucent surface toggle, configurable Mesh Gradient intensity, redesigned Quick Picks, and Dark App Icon\n\u2022 Smart Offline Cache & Bento Library \u2014 offline-only filter/search, playlist offline toggle, queue batch Save, configurable storage limit, and local audio import\n\u2022 ListenBrainz & Recap \u2014 scrobbling, cross-device Recap sync, local Monthly/Yearly stats, and shareable Recap cards\n\u2022 ShazamKit & Siri Shortcuts \u2014 built-in song recognition, App Intents, trop:// deep links, song.link share, Google Cast, AirPlay 2 recovery, and Discord Rich Presence\n\u2022 Library sync, SponsorBlock, Queue Guard, Smart Shuffle, JSON backup/restore, and in-app update checker\n\nRequires iOS 26 or later. Licensed under GNU GPLv3.",
       "iconURL": "https://raw.githubusercontent.com/seb1cek/Trop/main/Trop/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "tintColor": "#8C0616",
       "category": "entertainment",
@@ -31,12 +31,12 @@
       ],
       "versions": [
         {
-          "version": "0.1.35",
-          "buildVersion": "46",
-          "date": "2026-12-21T11:39:56Z",
-          "localizedDescription": "Nightly build #46: Fix EqualizerPresets lookup in SettingsView",
-          "downloadURL": "https://github.com/seb1cek/Trop/releases/download/nightly/Trop.ipa",
-          "size": 42064953,
+          "version": "0.2.0",
+          "buildVersion": "58",
+          "date": "2026-12-23T00:19:35Z",
+          "localizedDescription": "Trop v0.2.0 (build 58): Audio/Video smart switch & policy saver, DJ Automix & Per-Device EQ, 60 FPS word-synced lyrics + online translation fallback & cache, Liquid Glass & Pure Black OLED, Library Bento Grid & Offline-Only mode, queue batch Save, SmartOfflineCache storage limit, ListenBrainz & Recap sync, and upstream fixes (SwiftyTube 0.1.7).",
+          "downloadURL": "https://github.com/seb1cek/Trop/releases/download/v0.2.0/Trop.ipa",
+          "size": 42106716,
           "minOSVersion": "26.0"
         }
       ]
