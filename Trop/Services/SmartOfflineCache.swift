@@ -8,6 +8,7 @@
 import Foundation
 import GRDB
 import Network
+import os
 
 @MainActor
 @Observable
@@ -61,11 +62,22 @@ final class SmartOfflineCache {
             return
         }
 
+        let maxBytes: Int64 = settings.smartOfflineCacheMaxGB > 0
+            ? Int64(settings.smartOfflineCacheMaxGB * 1_073_741_824.0)
+            : 0
         var done = 0
         for song in missing {
             if requireWiFi, !(await Self.isOnUnmeteredWiFi()) {
                 lastStatus = "Paused (left Wi-Fi)"
                 return
+            }
+            if maxBytes > 0 {
+                let usedBytes = await DownloadManager.shared.totalStorageBytes()
+                if usedBytes >= maxBytes {
+                    lastStatus = "Storage limit reached (\(Int(settings.smartOfflineCacheMaxGB)) GB)"
+                    queuedCount = 0
+                    return
+                }
             }
             lastStatus = "Downloading \(done + 1)/\(missing.count)..."
             await DownloadManager.shared.download(song: song)
@@ -108,21 +120,29 @@ final class SmartOfflineCache {
 
     private static func isOnUnmeteredWiFi() async -> Bool {
         await withCheckedContinuation { continuation in
-            let monitor = NWPathMonitor(requiredInterfaceType: .wifi)
+            let monitor = NWPathMonitor()
             let queue = DispatchQueue(label: "trop.smartOfflineCache.wifi")
-            var resumed = false
-            monitor.pathUpdateHandler = { path in
-                guard !resumed else { return }
-                resumed = true
+            let resumed = OSAllocatedUnfairLock(initialState: false)
+            let finish: @Sendable (Bool) -> Void = { value in
+                let shouldResume = resumed.withLock { already -> Bool in
+                    if already { return false }
+                    already = true
+                    return true
+                }
+                guard shouldResume else { return }
                 monitor.cancel()
-                continuation.resume(returning: path.status == .satisfied && !path.isExpensive && !path.isConstrained)
+                continuation.resume(returning: value)
+            }
+            monitor.pathUpdateHandler = { path in
+                let unmetered = path.status == .satisfied
+                    && !path.isExpensive
+                    && !path.isConstrained
+                    && !path.usesInterfaceType(.cellular)
+                finish(unmetered)
             }
             monitor.start(queue: queue)
             queue.asyncAfter(deadline: .now() + 2) {
-                guard !resumed else { return }
-                resumed = true
-                monitor.cancel()
-                continuation.resume(returning: false)
+                finish(false)
             }
         }
     }

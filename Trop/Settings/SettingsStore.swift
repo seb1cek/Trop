@@ -249,6 +249,16 @@ final class SettingsStore {
         didSet { Self.defaults.set(useLiquidGlass, forKey: Keys.useLiquidGlass) }
     }
 
+    /// Uses true black (#000000) backgrounds in Dark Mode for OLED screens
+    var pureBlackOLED: Bool {
+        didSet { Self.defaults.set(pureBlackOLED, forKey: Keys.pureBlackOLED) }
+    }
+
+    /// Intensity (0.0...1.0) of the drifting mesh gradient behind the full player
+    var meshBackgroundIntensity: Double {
+        didSet { Self.defaults.set(meshBackgroundIntensity, forKey: Keys.meshBackgroundIntensity) }
+    }
+
     /// Set by NowPlaying; nil when the artwork has no usable color
     var artworkSeedColor: UIColor? {
         didSet { refreshPalette() }
@@ -568,6 +578,11 @@ final class SettingsStore {
         didSet { Self.defaults.set(smartOfflineCacheLimit, forKey: Keys.smartOfflineCacheLimit) }
     }
 
+    /// Maximum total offline storage in GB for Smart Offline Cache (0 = unlimited)
+    var smartOfflineCacheMaxGB: Double {
+        didSet { Self.defaults.set(smartOfflineCacheMaxGB, forKey: Keys.smartOfflineCacheMaxGB) }
+    }
+
     var autoDownloadOnLike: Bool {
         didSet { Self.defaults.set(autoDownloadOnLike, forKey: Keys.autoDownloadOnLike) }
     }
@@ -674,6 +689,8 @@ final class SettingsStore {
         static let accentName = "settings.accentName"
         static let matchArtwork = "settings.matchArtwork"
         static let useLiquidGlass = "settings.useLiquidGlass"
+        static let pureBlackOLED = "settings.pureBlackOLED"
+        static let meshBackgroundIntensity = "settings.meshBackgroundIntensity"
         static let playerBackgroundStyle = "settings.playerBackgroundStyle"
         static let defaultTab = "settings.defaultTab"
         static let lyricsFontSize = "settings.lyricsFontSize"
@@ -714,6 +731,7 @@ final class SettingsStore {
         static let sleepTimerFadeSeconds = "settings.sleepTimerFadeSeconds"
         static let sleepTimerFadeOut = "settings.sleepTimerFadeOut"
         static let smartOfflineCacheEnabled = "settings.smartOfflineCacheEnabled"
+        static let smartOfflineCacheMaxGB = "settings.smartOfflineCacheMaxGB"
         static let smartOfflineCacheLimit = "settings.smartOfflineCacheLimit"
         static let artworkSwipeNavigation = "settings.artworkSwipeNavigation"
         static let hideExplicit = "settings.hideExplicit"
@@ -766,6 +784,8 @@ final class SettingsStore {
         accentName = d.string(forKey: Keys.accentName) ?? AccentPreset.all[0].name
         matchArtwork = Self.load(Keys.matchArtwork, default: false)
         useLiquidGlass = Self.load(Keys.useLiquidGlass, default: true)
+        pureBlackOLED = Self.load(Keys.pureBlackOLED, default: false)
+        meshBackgroundIntensity = min(1, max(0, Self.load(Keys.meshBackgroundIntensity, default: 1.0 as Double)))
         playerBackgroundStyle = Self.loadEnum(Keys.playerBackgroundStyle, default: .dynamic)
         // Migrated when Explore took index 2 (was Search): stored 2 → 3.
         let storedTab = Self.load(Keys.defaultTab, default: 0)
@@ -811,6 +831,7 @@ final class SettingsStore {
         sleepTimerFadeOut = Self.load(Keys.sleepTimerFadeOut, default: true)
         smartOfflineCacheEnabled = Self.load(Keys.smartOfflineCacheEnabled, default: false)
         smartOfflineCacheLimit = Self.load(Keys.smartOfflineCacheLimit, default: 20)
+        smartOfflineCacheMaxGB = max(0, Self.load(Keys.smartOfflineCacheMaxGB, default: 0 as Double))
         artworkSwipeNavigation = Self.load(Keys.artworkSwipeNavigation, default: true)
         hideExplicit = Self.load(Keys.hideExplicit, default: false)
         showQuickPicks = Self.load(Keys.showQuickPicks, default: true)

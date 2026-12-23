@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var showExporter = false
     @State private var showImporter = false
     @State private var backupAlertMessage: String?
+    private let updater = AppUpdateChecker.shared
 
     private var query: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -62,6 +63,9 @@ struct SettingsView: View {
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
         .loginSheet(state: accountState)
+        .task {
+            await updater.checkForUpdates()
+        }
         .fileExporter(
             isPresented: $showExporter,
             document: exportDocument,
@@ -142,26 +146,38 @@ struct SettingsView: View {
                     .lineLimit(1)
                 Text(accountState.isLoggedIn ? "YouTube Music connected" : "Sign in to sync your library")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.75))
                     .lineLimit(1)
             }
 
             Spacer(minLength: 8)
 
             if accountState.isLoggedIn {
-                Button("Sign out", action: accountState.signOut)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Color.white.opacity(0.10), in: Capsule())
+                Button(action: accountState.signOut) {
+                    Text("Sign out")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.10), in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             } else {
-                Button("Sign in") { accountState.isLoginSheetPresented = true }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(settings.accentColor, in: Capsule())
+                Button {
+                    accountState.isLoginSheetPresented = true
+                } label: {
+                    Text("Sign in")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(settings.onAccentColor)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(settings.accentColor, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(14)
@@ -339,9 +355,41 @@ struct SettingsView: View {
                     if showAbout { rowDivider }
                 }
                 if showAbout {
-                    navRow("About Trop", icon: "info.circle", value: appVersion) {
+                    let hasUpdate: Bool = {
+                        if case .updateAvailable = updater.status { return true }
+                        return false
+                    }()
+                    NavigationLink {
                         AboutSettingsView()
+                    } label: {
+                        if hasUpdate {
+                            HStack(spacing: 14) {
+                                Image(systemName: "info.circle")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(settings.accentColor)
+                                    .frame(width: 24)
+                                Text("About Trop")
+                                    .font(.body)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                Text("Update")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.green, in: Capsule())
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 13)
+                            .contentShape(Rectangle())
+                        } else {
+                            rowContent(title: "About Trop", icon: "info.circle", value: appVersion)
+                        }
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }

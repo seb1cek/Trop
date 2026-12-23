@@ -72,6 +72,7 @@ struct LibraryView: View {
         case albums = "Albums"
         case artists = "Artists"
         case podcasts = "Podcasts"
+        case offline = "Offline"
     }
 
     // MARK: - Shown content
@@ -101,6 +102,16 @@ struct LibraryView: View {
         func includes(_ filter: LibraryFilter) -> Bool { selectedFilter == nil || selectedFilter == filter }
 
         var shown = Shown()
+        if selectedFilter == .offline {
+            let offlineSongs = downloadManager.tracks.map { SongItem(entity: $0) }
+            shown.songs = query.isEmpty
+                ? offlineSongs
+                : offlineSongs.filter {
+                    $0.title.localizedStandardContains(query)
+                        || $0.artists.contains { $0.name.localizedStandardContains(query) }
+                }
+            return shown
+        }
         if selectedFilter == nil && !query.isEmpty {
             shown.songs = songMatches
         }
@@ -259,6 +270,9 @@ struct LibraryView: View {
             title: \.rawValue,
             isSelected: { selectedFilter == $0 },
             onTap: { filter in
+                if settings.hapticsEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
                 withAnimation(.snappy) {
                     selectedFilter = selectedFilter == filter ? nil : filter
                 }
@@ -307,22 +321,24 @@ struct LibraryView: View {
                 Label("Show Hidden Playlists", systemImage: "eye")
             }
         } label: {
-            Image(systemName: "ellipsis")
+            Label("View options", systemImage: "ellipsis")
         }
-        .accessibilityLabel("View options")
     }
 
-    // MARK: - Quick Access Bubble Grid
+    // MARK: - Quick Access Bento Grid
 
     private var quickAccessGrid: some View {
-        let columns = [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
-        return LazyVGrid(columns: columns, spacing: 10) {
+        let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        let activeCount = downloadManager.activeDownloads.count
+        let downloadsBadge = activeCount > 0 ? "\(activeCount) active" : (downloadManager.persistedDownloadCount > 0 ? "Ready" : nil)
+        return LazyVGrid(columns: columns, spacing: 12) {
             NavigationLink(value: DetailRoute.autoPlaylist(.likedSongs)) {
                 quickAccessTile(
                     title: "Liked Songs",
-                    subtitle: "\(likedSongCount) songs",
+                    subtitle: likedSongCount == 1 ? "1 favorite track" : "\(likedSongCount) favorite tracks",
                     icon: "heart.fill",
-                    tint: .purple
+                    colors: [Color.pink, Color.purple],
+                    badge: likedSongCount > 0 ? "\(likedSongCount)" : nil
                 )
             }
             .buttonStyle(.plain)
@@ -332,7 +348,8 @@ struct LibraryView: View {
                     title: "Downloads",
                     subtitle: downloadsSubtitle,
                     icon: "arrow.down.circle.fill",
-                    tint: .teal
+                    colors: [Color.teal, Color.cyan],
+                    badge: downloadsBadge
                 )
             }
             .buttonStyle(.plain)
@@ -340,9 +357,10 @@ struct LibraryView: View {
             NavigationLink(destination: SmartPlaylistsView()) {
                 quickAccessTile(
                     title: "Smart Playlists",
-                    subtitle: "Auto mixes",
-                    icon: "sparkles.rectangle.stack",
-                    tint: .orange
+                    subtitle: "Dynamic auto mixes",
+                    icon: "sparkles.rectangle.stack.fill",
+                    colors: [Color.orange, Color.pink],
+                    badge: "Auto"
                 )
             }
             .buttonStyle(.plain)
@@ -350,24 +368,63 @@ struct LibraryView: View {
             NavigationLink(destination: RecapView()) {
                 quickAccessTile(
                     title: "Recap",
-                    subtitle: "Listening stats",
-                    icon: "chart.pie.fill",
-                    tint: .blue
+                    subtitle: "Stats & top tracks",
+                    icon: "chart.bar.xaxis",
+                    colors: [Color.blue, Color.indigo],
+                    badge: "Stats"
                 )
             }
             .buttonStyle(.plain)
         }
     }
 
-    private func quickAccessTile(title: String, subtitle: String, icon: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 32, height: 32)
-                .background(tint.opacity(0.20), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    private func quickAccessTile(
+        title: String,
+        subtitle: String,
+        icon: String,
+        colors: [Color],
+        badge: String? = nil
+    ) -> some View {
+        let primaryTint = colors.first ?? settings.accentColor
+        let secondaryTint = colors.last ?? primaryTint
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [primaryTint, secondaryTint],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 36, height: 36)
+                        .shadow(color: primaryTint.opacity(0.32), radius: 6, x: 0, y: 3)
 
-            VStack(alignment: .leading, spacing: 2) {
+                    Image(systemName: icon)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+
+                Spacer(minLength: 4)
+
+                if let badge {
+                    Text(badge)
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(primaryTint)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(primaryTint.opacity(0.16), in: Capsule())
+                        .lineLimit(1)
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 4)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(.primary)
@@ -379,14 +436,28 @@ struct LibraryView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(14)
         .background {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground).opacity(0.75))
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [primaryTint.opacity(0.18), secondaryTint.opacity(0.06)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
         }
+        .tropSurface(cornerRadius: 20, interactive: true)
         .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [primaryTint.opacity(0.35), Color.primary.opacity(0.06)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.9
+                )
         }
     }
 
@@ -398,6 +469,53 @@ struct LibraryView: View {
             LazyVStack(spacing: 0) {
                 filterBar
                     .padding(.bottom, 4)
+
+                if selectedFilter == .offline {
+                    NavigationLink(value: DetailRoute.downloads) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.title3)
+                                .foregroundStyle(.teal)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Manage Downloads")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(.primary)
+                                Text(downloadsSubtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(14)
+                        .tropSurface(cornerRadius: 16, interactive: true)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 12)
+
+                    if content.songs.isEmpty {
+                        ContentUnavailableView {
+                            Label(
+                                isSearching ? "No Offline Matches" : "No Offline Songs",
+                                systemImage: "arrow.down.circle"
+                            )
+                        } description: {
+                            Text(isSearching
+                                ? "Try a different search term."
+                                : "Download songs or playlists to listen without an internet connection.")
+                        } actions: {
+                            Button("Show All") {
+                                withAnimation(.snappy) { selectedFilter = nil }
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                        .padding(.top, 20)
+                    }
+                }
 
                 if selectedFilter == nil && !isSearching {
                     quickAccessGrid

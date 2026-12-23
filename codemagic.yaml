@@ -25,12 +25,33 @@ workflows:
         - $CM_BUILD_DIR/build/discord/discord_partner_sdk.xcframework
         - $CM_BUILD_DIR/build/DerivedDataApp
     scripts:
+      - name: Check commit message for skip flag
+        script: |
+          set -euo pipefail
+          COMMIT_BODY="$(git log -1 --pretty=%B)"
+          if printf '%s' "$COMMIT_BODY" | grep -qiE '\[(skip ci|ci skip)\]'; then
+            echo "Commit contains [skip ci] — skipping build and publish."
+            echo "SKIP_BUILD=1" >> "$CM_ENV"
+          else
+            echo "SKIP_BUILD=0" >> "$CM_ENV"
+          fi
+
       - name: Prepare build script
-        script: chmod +x ./build_ipa.sh
+        script: |
+          set -euo pipefail
+          if [ "${SKIP_BUILD:-0}" = "1" ]; then
+            echo "Skipping prepare step for [skip ci] commit."
+            exit 0
+          fi
+          chmod +x ./build_ipa.sh
 
       - name: Fetch Discord Social SDK (if missing)
         script: |
           set -euo pipefail
+          if [ "${SKIP_BUILD:-0}" = "1" ]; then
+            echo "Skipping SDK fetch for [skip ci] commit."
+            exit 0
+          fi
           SDK_DIR="build/discord/discord_partner_sdk.xcframework"
           if [ -d "$SDK_DIR" ]; then
             echo "Discord Social SDK restored from cache."
@@ -54,10 +75,36 @@ workflows:
       - name: Build iOS IPA
         script: |
           set -euo pipefail
-          BUILD_NUM=$((BUILD_OFFSET + PROJECT_BUILD_NUMBER))
-          PATCH=$((BUILD_NUM - 11))
-          if [ "$PATCH" -lt 0 ]; then PATCH=0; fi
-          APP_VERSION="0.1.${PATCH}"
+          if [ "${SKIP_BUILD:-0}" = "1" ]; then
+            echo "Skipping IPA build for [skip ci] commit."
+            exit 0
+          fi
+          # Keep version and build number monotonic so a release (e.g. 0.2.0 / 58) is never
+          # downgraded back to 0.1.x by a nightly build.
+          VERSION_META="$(python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          contents = Path("Trop.xcodeproj/project.pbxproj").read_text()
+          versions = re.findall(r"MARKETING_VERSION = ([0-9]+\.[0-9]+\.[0-9]+);", contents)
+          builds = re.findall(r"CURRENT_PROJECT_VERSION = ([0-9]+);", contents)
+
+          def parse(v: str) -> tuple[int, int, int]:
+              a, b, c = (int(p) for p in v.split("."))
+              return a, b, c
+
+          cm_build = int(os.environ["BUILD_OFFSET"]) + int(os.environ["PROJECT_BUILD_NUMBER"])
+          pbx_build = max((int(b) for b in builds), default=0)
+          build_num = max(cm_build, pbx_build)
+
+          patch = max(0, build_num - 11)
+          nightly_ver = f"0.1.{patch}"
+          pbx_ver = max(versions, key=parse) if versions else "0.0.0"
+          app_ver = max(nightly_ver, pbx_ver, key=parse)
+          print(f"{app_ver} {build_num}")
+          PY
+          )"
+          read -r APP_VERSION BUILD_NUM <<< "$VERSION_META"
           echo "BUILD_NUM=$BUILD_NUM" >> "$CM_ENV"
           echo "APP_VERSION=$APP_VERSION" >> "$CM_ENV"
           echo "Building Trop $APP_VERSION (build $BUILD_NUM)..."
@@ -117,6 +164,10 @@ workflows:
       - name: Publish to GitHub Release & SideStore feed
         script: |
           set -euo pipefail
+          if [ "${SKIP_BUILD:-0}" = "1" ]; then
+            echo "Skipping publish for [skip ci] commit."
+            exit 0
+          fi
           IPA_PATH="build/Trop.ipa"
           test -f "$IPA_PATH"
           if [ -z "${GH_TOKEN:-}" ]; then

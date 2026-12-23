@@ -64,8 +64,8 @@ final class DetailZoomSources {
 }
 
 extension EnvironmentValues {
-    @Entry var detailZoomNamespace: Namespace.ID?
-    @Entry var detailZoomSources: DetailZoomSources?
+    @Entry var detailZoomNamespace: Namespace.ID? = nil
+    @Entry var detailZoomSources: DetailZoomSources? = nil
 }
 
 private struct DetailRouteDestinationsModifier: ViewModifier {

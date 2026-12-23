@@ -37,6 +37,8 @@ struct FilterChipBar<Item, ID: Hashable>: View {
                             }
                             .modifier(UnselectedChipSurface(isSelected: selected))
                             .foregroundColor(selected ? settings.onAccentColor : .primary)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

@@ -480,7 +480,7 @@ final class SelectionRowFrames {
 }
 
 extension EnvironmentValues {
-    @Entry var selectionRowFrames: SelectionRowFrames?
+    @Entry var selectionRowFrames: SelectionRowFrames? = nil
 }
 
 extension View {

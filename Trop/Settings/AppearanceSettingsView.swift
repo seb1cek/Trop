@@ -26,6 +26,11 @@ struct AppearanceSettingsView: View {
                     isOn: $settings.matchArtwork.animation(.smooth(duration: 0.5))
                 )
                 SettingsToggleRow(
+                    "Pure Black (OLED)",
+                    icon: "moon.stars.fill",
+                    isOn: $settings.pureBlackOLED.animation(.easeInOut(duration: 0.25))
+                )
+                SettingsToggleRow(
                     "Liquid Glass Surfaces",
                     icon: "drop.halffull",
                     isOn: $settings.useLiquidGlass.animation(.easeInOut(duration: 0.25))
@@ -60,6 +65,9 @@ struct AppearanceSettingsView: View {
                 LazyVGrid(columns: columns, spacing: 14) {
                     ForEach(AccentPreset.all) { preset in
                         Button {
+                            if settings.hapticsEnabled {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            }
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 settings.accentName = preset.name
                             }
@@ -74,9 +82,12 @@ struct AppearanceSettingsView: View {
                                         .foregroundStyle(.white)
                                 }
                             }
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(preset.name)
+                        .accessibilityAddTraits(settings.accentName == preset.name ? .isSelected : [])
                     }
                 }
                 .padding(.vertical, 4)
@@ -92,6 +103,19 @@ struct AppearanceSettingsView: View {
 
             Section {
                 SettingsPickerRow("Player Background", icon: "photo", selection: $settings.playerBackgroundStyle)
+                if settings.playerBackgroundStyle == .dynamic {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Label("Mesh Intensity", systemImage: "aqi.medium")
+                            Spacer()
+                            Text("\(Int(round(settings.meshBackgroundIntensity * 100)))%")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: $settings.meshBackgroundIntensity, in: 0...1, step: 0.05)
+                    }
+                    .padding(.vertical, 2)
+                }
                 SettingsToggleRow("HD Square Covers", icon: "square.stack.3d.up", isOn: $settings.hdSquareArtworkFallback)
             } header: {
                 Text("Player")

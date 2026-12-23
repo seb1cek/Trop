@@ -194,6 +194,11 @@ final class PlayerController {
         // Start watching the network now so the first warm-up has a verdict.
         _ = VideoWarmPolicy.shared
         startMpv()
+        VideoWarmPolicy.shared.onPolicyChange = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleVideoPolicyChange()
+            }
+        }
     }
 
     deinit {
@@ -976,11 +981,17 @@ extension PlayerController {
         guard NowPlaying.shared.hasVideo else { return }
         guard let videoId = NowPlaying.shared.videoId else { return }
         NowPlaying.shared.prefersVideoMode = true
+        if UIApplication.shared.applicationState != .active || VideoWarmPolicy.shared.shouldSuspendVideo {
+            setAudioMode(keepPreference: true)
+            return
+        }
+        NowPlaying.shared.isVideoSuspendedByPolicy = false
         // The flip takes the warm-up's video over: it stays for the song.
         let wasWarm = warmVideoId == videoId
         let warmAttaching = videoAttachTask != nil && videoAttachTaskId == videoId
         warmVideoId = nil
         if muxedActive {
+            _ = withMpv { mpv in mpv_set_property_string(mpv, "vid", "auto") }
             if wasWarm, muxedVideoId == videoId, warmAttaching || !videoInSync() {
                 revealUnsyncedVideo(videoId: videoId)
                 return
@@ -1498,6 +1509,67 @@ extension PlayerController {
             && muxedActive && muxedVideoId == videoId
     }
 
+    /// Smoothly switches playback back to audio-only while keeping the exact
+    /// playback position, play/pause state, and queue untouched.
+    /// When `keepPreference` is true (background / saver policy), `prefersVideoMode`
+    /// stays intact so returning to foreground restores the listener's choice.
+    func setAudioMode(keepPreference: Bool) {
+        let np = NowPlaying.shared
+        if !keepPreference {
+            np.prefersVideoMode = false
+            np.isVideoSuspendedByPolicy = false
+        } else if np.prefersVideoMode {
+            np.isVideoSuspendedByPolicy = true
+        }
+        np.isVideoMode = false
+        np.isVideoReady = false
+        videoModeSwitchInFlight = false
+        videoModeSwitchVideoId = nil
+        videoFlipAwaitingRestart = false
+        warmVideoId = nil
+
+        let trackId: Int64 = withMpv { mpv in
+            var id = Int64(0)
+            mpv_get_property(mpv, "vid", MPV_FORMAT_INT64, &id)
+            return id
+        } ?? 0
+        _ = withMpv { mpv in
+            mpv_set_property_string(mpv, "vid", "no")
+        }
+        if loadedVideoOnlyURL != nil, muxedActive {
+            muxedActive = false
+            muxedVideoId = nil
+            if trackId > 0 {
+                let path = mpvStringProperty("path")
+                Task {
+                    _ = await self.trackCommand(["video-remove", String(trackId)], onFile: path)
+                }
+            }
+        }
+    }
+
+    func handleVideoPolicyChange(assumeActive: Bool = false) {
+        let np = NowPlaying.shared
+        let isActive = assumeActive || UIApplication.shared.applicationState == .active
+        let shouldSuspend = !isActive || VideoWarmPolicy.shared.shouldSuspendVideo
+        if shouldSuspend {
+            if np.prefersVideoMode {
+                if np.isVideoMode || muxedActive || videoModeSwitchInFlight || !np.isVideoSuspendedByPolicy {
+                    setAudioMode(keepPreference: true)
+                }
+            } else if warmVideoId != nil {
+                coolWarmVideo()
+            }
+        } else {
+            if np.isVideoSuspendedByPolicy {
+                np.isVideoSuspendedByPolicy = false
+            }
+            if np.prefersVideoMode && np.isFullPlayerVisible && !np.isVideoMode {
+                np.continueVideoModeIfPreferred()
+            }
+        }
+    }
+
     func handleVideoStreamFailure() {
         guard muxedActive || videoModeSwitchInFlight else { return }
         if let id = muxedVideoId ?? videoModeSwitchVideoId { videoOnlyURLCache[id] = nil }
@@ -1978,6 +2050,7 @@ extension PlayerController {
                 guard let self else { return }
                 // Keep the audio session alive while the screen is locked so
                 // auto-advance can keep playing without user interaction.
+                self.handleVideoPolicyChange()
                 if self.desiredPlaying {
                     self.assertAudioSession()
                 }
@@ -2003,6 +2076,7 @@ extension PlayerController {
                 guard let self else { return }
                 self.assertAudioSession()
                 self.updateNowPlayingProgress()
+                self.handleVideoPolicyChange(assumeActive: true)
             }
         }
     }

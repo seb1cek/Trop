@@ -155,7 +155,12 @@ struct FullPlayerView: View {
                                 onListFrameChange: { queueListFrame = $0 }
                             )
                         } else {
-                            Color.clear.frame(height: isCompact ? 4 : 8)
+                            if np.hasVideo && !CastController.shared.isCasting {
+                                audioVideoModeToggle
+                                    .padding(.bottom, isCompact ? 4 : 8)
+                            } else {
+                                Color.clear.frame(height: isCompact ? 4 : 8)
+                            }
 
                             Spacer(minLength: isCompact ? 8 : 16)
 
@@ -469,6 +474,74 @@ struct FullPlayerView: View {
         Color.clear.frame(height: isCompact ? 2 : 8)
     }
 
+    private var audioVideoModeToggle: some View {
+        let isVideoSelected = np.isVideoMode
+        let isSuspended = np.prefersVideoMode && np.isVideoSuspendedByPolicy && !np.isVideoMode
+        return HStack(spacing: 2) {
+            Button {
+                guard np.isVideoMode || np.prefersVideoMode else { return }
+                if SettingsStore.shared.hapticsEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    np.leaveVideoMode()
+                    showQueue = false
+                }
+            } label: {
+                Text("Audio")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(!isVideoSelected ? Color.black : Color.white.opacity(0.82))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(!isVideoSelected ? Color.white : Color.clear, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Audio mode")
+            .accessibilityAddTraits(!isVideoSelected ? .isSelected : [])
+
+            Button {
+                guard !np.isVideoMode else { return }
+                if SettingsStore.shared.hapticsEnabled {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    if !VideoWarmPolicy.shared.shouldSuspendVideo && UIApplication.shared.applicationState == .active {
+                        showQueue = true
+                    }
+                    player.setVideoMode()
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text("Video")
+                        .font(.system(size: 13, weight: .semibold))
+                    if isSuspended {
+                        Image(systemName: "leaf.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                }
+                .foregroundStyle(isVideoSelected ? Color.black : Color.white.opacity(isSuspended ? 0.95 : 0.82))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(
+                    isVideoSelected
+                        ? Color.white
+                        : (isSuspended ? Color.white.opacity(0.20) : Color.clear),
+                    in: Capsule()
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Video mode")
+            .accessibilityHint(isSuspended ? "Audio-only while in background or data/power saver" : "Switch to music video")
+            .accessibilityAddTraits(isVideoSelected ? .isSelected : [])
+        }
+        .padding(3)
+        .background(.black.opacity(0.48), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("audioVideoModeToggle")
+    }
+
     private var musicVideoContent: some View {
         VStack(spacing: 0) {
             HStack {
@@ -487,6 +560,16 @@ struct FullPlayerView: View {
                 .accessibilityLabel("Return to artwork player")
 
                 Spacer()
+
+                if np.hasVideo && !CastController.shared.isCasting {
+                    audioVideoModeToggle
+                }
+
+                Spacer()
+
+                Color.clear
+                    .frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
@@ -587,7 +670,9 @@ struct FullPlayerView: View {
             // Animate the whole flip: without it only the content
             // (animated on showQueue) faded.
             withAnimation(.easeInOut(duration: 0.35)) {
-                showQueue = true
+                if !VideoWarmPolicy.shared.shouldSuspendVideo && UIApplication.shared.applicationState == .active {
+                    showQueue = true
+                }
                 player.setVideoMode()
             }
         }
@@ -639,6 +724,8 @@ private struct PlayerProgressSection: View {
 
     private let np = NowPlaying.shared
     private let player = PlayerController.shared
+    @ObservedObject private var downloadManager = DownloadManager.shared
+    @State private var formatBadge: String?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -671,6 +758,24 @@ private struct PlayerProgressSection: View {
 
                 Spacer()
 
+                if let badge = audioQualityBadge {
+                    HStack(spacing: 4) {
+                        if let vid = np.videoId, downloadManager.isDownloaded(videoId: vid) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.system(size: 9, weight: .semibold))
+                        }
+                        Text(badge)
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .tracking(0.3)
+                    }
+                    .foregroundStyle(.white.opacity(0.72))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(.white.opacity(0.11), in: Capsule())
+                }
+
+                Spacer()
+
                 Text(DurationFormat.playbackTime(np.duration))
                     .font(.caption2.monospacedDigit().weight(isEditingSlider ? .semibold : .regular))
                     .foregroundStyle(.white.opacity(isEditingSlider ? 0.95 : 0.65))
@@ -678,6 +783,43 @@ private struct PlayerProgressSection: View {
             .animation(.easeOut(duration: 0.18), value: isEditingSlider)
         }
         .padding(.horizontal, horizontalPadding)
+        .task(id: "\(np.videoId ?? "")|\(Int(np.duration))") {
+            await loadFormatBadge()
+            if formatBadge == nil, np.videoId != nil {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                guard !Task.isCancelled else { return }
+                await loadFormatBadge()
+            }
+        }
+    }
+
+    private var audioQualityBadge: String? {
+        let isOffline = np.videoId.map { downloadManager.isDownloaded(videoId: $0) } ?? false
+        if let formatBadge {
+            return isOffline ? "OFFLINE \u{00B7} \(formatBadge)" : formatBadge
+        }
+        return isOffline ? "OFFLINE" : nil
+    }
+
+    private func loadFormatBadge() async {
+        guard let videoId = np.videoId, !videoId.isEmpty else {
+            formatBadge = nil
+            return
+        }
+        if let fmt = try? await DatabaseService.shared.fetchOne(FormatEntity.self, key: videoId) {
+            let codecRaw = fmt.codecs.lowercased()
+            let codec: String
+            if codecRaw.contains("opus") { codec = "OPUS" }
+            else if codecRaw.contains("mp4a") || codecRaw.contains("aac") { codec = "AAC" }
+            else if codecRaw.contains("flac") { codec = "FLAC" }
+            else if codecRaw.contains("vorbis") { codec = "OGG" }
+            else if !fmt.codecs.isEmpty { codec = String(fmt.codecs.prefix(6)).uppercased() }
+            else { codec = "AUDIO" }
+            let kbps = fmt.bitrate > 0 ? Int(round(Double(fmt.bitrate) / 1000.0)) : 0
+            formatBadge = kbps > 0 ? "\(codec) \(kbps)k" : codec
+        } else {
+            formatBadge = nil
+        }
     }
 }
 

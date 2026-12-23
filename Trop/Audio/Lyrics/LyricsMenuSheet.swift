@@ -158,27 +158,81 @@ struct LyricsMenuSheet: View {
     // MARK: - Offset Row
 
     private var offsetRow: some View {
-        Button {
-            showOffsetEditor = true
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "forward")
-                    .font(.system(size: 18))
-                    .foregroundStyle(settings.accentColor)
-                    .frame(width: 26)
-                Text("Lyric Offset")
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                Spacer()
-                offsetValueLabel
-                    .font(.footnote)
-                    .lineLimit(1)
+        HStack(spacing: 10) {
+            Button {
+                showOffsetEditor = true
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "forward")
+                        .font(.system(size: 18))
+                        .foregroundStyle(settings.accentColor)
+                        .frame(width: 26)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Lyric Offset")
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                        offsetValueLabel
+                            .font(.caption.monospacedDigit())
+                            .lineLimit(1)
+                    }
+                }
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+
+            Spacer()
+
+            HStack(spacing: 6) {
+                if settings.effectiveLyricsOffset(for: np.videoId) != 0 {
+                    Button {
+                        settings.setLyricsOffset(0, for: np.videoId)
+                        if settings.hapticsEnabled {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Reset lyric offset")
+                }
+
+                Button {
+                    let next = max(-10.0, settings.effectiveLyricsOffset(for: np.videoId) - 0.5)
+                    settings.setLyricsOffset(round(next * 10) / 10, for: np.videoId)
+                    if settings.hapticsEnabled {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                } label: {
+                    Text("-0.5s")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    let next = min(10.0, settings.effectiveLyricsOffset(for: np.videoId) + 0.5)
+                    settings.setLyricsOffset(round(next * 10) / 10, for: np.videoId)
+                    if settings.hapticsEnabled {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                } label: {
+                    Text("+0.5s")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
     /// Signed value like "+1.5s"; the decimal part is accent-colored when

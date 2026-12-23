@@ -51,6 +51,9 @@ final class NowPlaying {
     private(set) var isPodcastEpisode = false
     var isVideoMode: Bool = false
     var isVideoReady: Bool = false
+    /// True while the listener prefers video, but playback is temporarily held
+    /// in audio mode due to backgrounding or power/data saving policy.
+    var isVideoSuspendedByPolicy: Bool = false
     /// The listener's Song/Video choice. Unlike `isVideoMode` (what the
     /// player shows right now) it survives track changes, so a queue of
     /// music videos keeps playing as video; only going back to the artwork
@@ -514,6 +517,11 @@ final class NowPlaying {
             return
         }
         guard isFullPlayerVisible else { return }
+        if UIApplication.shared.applicationState != .active || VideoWarmPolicy.shared.shouldSuspendVideo {
+            PlayerController.shared.setAudioMode(keepPreference: true)
+            return
+        }
+        isVideoSuspendedByPolicy = false
         if !isVideoMode {
             withAnimation(.easeInOut(duration: 0.35)) { isVideoMode = true }
         }
@@ -522,8 +530,7 @@ final class NowPlaying {
 
     /// Back to the artwork player at the listener's request.
     func leaveVideoMode() {
-        prefersVideoMode = false
-        isVideoMode = false
+        PlayerController.shared.setAudioMode(keepPreference: false)
     }
 
     /// Pre-warms artwork for the previous and upcoming songs so swiping the

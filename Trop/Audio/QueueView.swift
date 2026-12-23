@@ -12,6 +12,9 @@ struct QueueView: View {
     private let np = NowPlaying.shared
     private let player = PlayerController.shared
     @ObservedObject private var likeStore = LikeStore.shared
+    @ObservedObject private var downloadManager = DownloadManager.shared
+    @State private var isDownloadingQueue = false
+    @State private var queueDownloadProgress: (done: Int, total: Int)?
 
     @Binding var showQueue: Bool
     @Binding var isShuffleOn: Bool
@@ -263,6 +266,57 @@ struct QueueView: View {
                 .textCase(.uppercase)
 
             Spacer()
+
+            if !isSelecting, !np.queueSongs.isEmpty {
+                let activeIds = Set(downloadManager.activeDownloads.map(\.videoId))
+                let missing = np.queueSongs.filter {
+                    !downloadManager.isDownloaded(videoId: $0.videoId) && !activeIds.contains($0.videoId)
+                }
+                if !missing.isEmpty || isDownloadingQueue {
+                    Button {
+                        guard !isDownloadingQueue, !missing.isEmpty else { return }
+                        if SettingsStore.shared.hapticsEnabled {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
+                        isDownloadingQueue = true
+                        let songsToFetch = missing
+                        queueDownloadProgress = (0, songsToFetch.count)
+                        Task {
+                            for (idx, song) in songsToFetch.enumerated() {
+                                await downloadManager.download(song: song)
+                                await MainActor.run {
+                                    queueDownloadProgress = (idx + 1, songsToFetch.count)
+                                }
+                            }
+                            await MainActor.run {
+                                isDownloadingQueue = false
+                                queueDownloadProgress = nil
+                                if SettingsStore.shared.hapticsEnabled {
+                                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: isDownloadingQueue ? "arrow.triangle.2.circlepath" : "arrow.down.circle")
+                                .font(.system(size: 13, weight: .semibold))
+                            if let p = queueDownloadProgress {
+                                Text("Saving \(p.done)/\(p.total)")
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                            } else {
+                                Text("Save (\(missing.count))")
+                                    .font(.caption.weight(.semibold))
+                            }
+                        }
+                        .foregroundStyle(.white.opacity(0.9))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.white.opacity(0.12), in: Capsule())
+                    }
+                    .disabled(isDownloadingQueue)
+                    .padding(.trailing, 8)
+                }
+            }
 
             if isSelecting, !np.queueSongs.isEmpty {
                 let all = Set(np.queueSongs.indices).subtracting([np.queueIndex])

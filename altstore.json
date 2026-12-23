@@ -1,7 +1,7 @@
 {
   "name": "Trop",
   "subtitle": "YouTube Music client for iOS",
-  "description": "A free, open source YouTube Music client for iOS with ad-free playback, synced lyrics, offline downloads, and library sync.",
+  "description": "A free, open source YouTube Music client for iOS with ad-free playback, DJ Automix, word-synced lyrics, offline downloads, ListenBrainz & Recap, and Liquid Glass / OLED themes.",
   "iconURL": "https://raw.githubusercontent.com/seb1cek/Trop/main/Trop/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
   "website": "https://github.com/seb1cek/Trop",
   "tintColor": "#8C0616",
@@ -12,16 +12,22 @@
     {
       "name": "Trop",
       "bundleIdentifier": "com.686udjie.Trop",
-      "developerName": "SwiftyMedia",
+      "developerName": "seb1cek (fork of SwiftyMedia/Trop)",
       "subtitle": "YouTube Music client for iOS",
-      "localizedDescription": "A free and open source YouTube Music client for iOS, built for an ad-free listening experience.\n\n\u2022 Ad-free streaming for songs and videos, with background playback and lock-screen controls\n\u2022 Synced lyrics from Musixmatch, Netease, Kugou, LRCLIB, and Genius\n\u2022 SponsorBlock \u2014 skips sponsors, intros, outros, and non-music sections\n\u2022 Library sync for playlists, albums, artists, and podcasts\n\u2022 Offline downloads\n\u2022 Equalizer and themes\n\u2022 Discord presence\n\u2022 Queue management and listening history\n\nRequires iOS 26 or later and a YouTube Music account.",
+      "localizedDescription": "A free, open source YouTube Music client for iOS (v0.2.0 fork of SwiftyMedia/Trop) built for an ad-free, customizable listening experience.\n\n• DJ Automix & Equalizer — Club Bass Swap, Filter Wash, Echo Out, Tape Stop, Smart Auto/DJ, Silence Trim, Per-Device EQ, and headphone Auto-EQ\n• Audio/Video Switch — instant mode toggle with power/data saver suspension and live audio quality badge\n• 60 FPS Word-Synced Lyrics — karaoke sweep, blur/glow UI, on-device and online translation fallback with disk cache, quick offset controls, and share cards\n• Liquid Glass & Pure Black OLED — translucent surface toggle, configurable Mesh Gradient intensity, redesigned Quick Picks, and Dark App Icon\n• Smart Offline Cache & Bento Library — offline-only filter/search, playlist offline toggle, queue batch Save, configurable storage limit, and local audio import\n• ListenBrainz & Recap — scrobbling, cross-device Recap sync, local Monthly/Yearly stats, and shareable Recap cards\n• ShazamKit & Siri Shortcuts — built-in song recognition, App Intents, trop:// deep links, song.link share, Google Cast, AirPlay 2 recovery, and Discord Rich Presence\n• Library sync, SponsorBlock, Queue Guard, Smart Shuffle, JSON backup/restore, and in-app update checker\n\nRequires iOS 26 or later. Licensed under GNU GPLv3.",
       "iconURL": "https://raw.githubusercontent.com/seb1cek/Trop/main/Trop/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "tintColor": "#8C0616",
       "category": "entertainment",
       "screenshotURLs": [
-        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/1.png",
-        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/2.png",
-        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/3.png"
+        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/home.jpg",
+        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/player.jpg",
+        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/lyrics.jpg",
+        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/library.jpg",
+        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/appearance.jpg",
+        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/equalizer.jpg",
+        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/smart-playlists.jpg",
+        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/settings.jpg",
+        "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/recap.jpg"
       ],
       "versions": [
         {

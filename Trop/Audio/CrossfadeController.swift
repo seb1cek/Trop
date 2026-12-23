@@ -570,7 +570,7 @@ final class CrossfadeController {
         analyzingIds.insert(videoId)
         Task.detached(priority: .utility) {
             guard let localURL = await DownloadManager.shared.localURL(for: videoId) else {
-                await MainActor.run { CrossfadeController.shared.analyzingIds.remove(videoId) }
+                _ = await MainActor.run { CrossfadeController.shared.analyzingIds.remove(videoId) }
                 return
             }
             let profile = AudioMixAnalyzer.analyze(url: localURL)

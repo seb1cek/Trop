@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Optional release version (for example, 1.2.3). Leave blank to bump automatically from the latest GitHub release.
+        description: Optional release version (for example, 0.2.0). Leave blank to bump automatically from the latest GitHub release or project version.
         required: false
         type: string
 
@@ -17,17 +17,19 @@ concurrency:
 
 env:
   FFMPEG_KIT_TAG: v9.0.0
+  BASE_BUILD_NUMBER: 58
+  UPSTREAM_BASE_COMMIT: f1ffad454b1e12ae10197262c15505801fe1f7ea
 
 jobs:
   release:
     name: Build and publish release
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6.0.2
         with:
-          # Full history and tags: the release notes list commits since the last tag, and the
-          # post-release rebase/push cannot drop earlier bot commits.
+          # Full history and tags: the release notes list commits since the last tag (or upstream
+          # merge-base), and the post-release rebase/push cannot drop earlier bot commits.
           fetch-depth: 0
 
       - name: Calculate release version
@@ -37,6 +39,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_VERSION: ${{ inputs.version }}
           REPOSITORY: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          BASE_BUILD_NUMBER: ${{ env.BASE_BUILD_NUMBER }}
         run: |
           set -euo pipefail
           if [[ "$REF" != "refs/heads/main" ]]; then
@@ -44,12 +48,15 @@ jobs:
             exit 1
           fi
 
-          LATEST_TAG="$(gh api "repos/${REPOSITORY}/releases/latest" --jq '.tag_name')"
-          if [[ ! "$LATEST_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Latest release tag must look like v1.2.3, got: ${LATEST_TAG}" >&2
-            exit 1
+          # Handle repositories with no stable (non-prerelease) GitHub release yet (404).
+          LATEST_TAG="$(gh api "repos/${REPOSITORY}/releases/latest" --jq '.tag_name' 2>/dev/null || true)"
+          if [[ "$LATEST_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            LATEST_VERSION="${LATEST_TAG#v}"
+          else
+            echo "No matching vX.Y.Z latest release found (got: '${LATEST_TAG:-none}'); falling back to 'none'."
+            LATEST_VERSION="none"
           fi
-          export LATEST_VERSION="${LATEST_TAG#v}"
+          export LATEST_VERSION
 
           VERSION="$(python3 - <<'PY'
           import os
@@ -88,9 +95,11 @@ jobs:
           if requested:
               if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", requested):
                   raise SystemExit(
-                      "Release version must use MAJOR.MINOR.PATCH format (for example, 1.2.3)."
+                      "Release version must use MAJOR.MINOR.PATCH format (for example, 0.2.0)."
                   )
               version = requested
+          elif latest == "none":
+              version = bump(marketing)
           else:
               # GitHub releases are source of truth; MARKETING_VERSION can lag after manual releases.
               base = max(latest, marketing, key=parse)
@@ -99,8 +108,26 @@ jobs:
           print(version)
           PY
           )"
+
+          # Monotonic build number starting at BASE_BUILD_NUMBER (58) so SideStore/AltStore
+          # treats v0.2.0+ as newer than earlier nightly builds (e.g. 0.1.35/46, 0.1.46/58).
+          PBX_BUILD="$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          contents = Path("Trop.xcodeproj/project.pbxproj").read_text()
+          builds = re.findall(r"CURRENT_PROJECT_VERSION = ([0-9]+);", contents)
+          print(max((int(b) for b in builds), default=0))
+          PY
+          )"
+          BUILD_NUMBER=$((BASE_BUILD_NUMBER + RUN_NUMBER - 1))
+          if (( BUILD_NUMBER < PBX_BUILD )); then
+            BUILD_NUMBER="$PBX_BUILD"
+          fi
+
           echo "latest_version=$LATEST_VERSION" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
 
           if gh release view "v${VERSION}" >/dev/null 2>&1; then
             echo "Release v${VERSION} already exists." >&2
@@ -139,36 +166,71 @@ jobs:
         run: ./build_ipa.sh
         env:
           FFMPEG_KIT_TAG: ${{ env.FFMPEG_KIT_TAG }}
-          CURRENT_PROJECT_VERSION: ${{ github.run_number }}
+          CURRENT_PROJECT_VERSION: ${{ steps.version.outputs.build_number }}
           MARKETING_VERSION: ${{ steps.version.outputs.version }}
 
       - name: Write the release notes
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          PREVIOUS_TAG: v${{ steps.version.outputs.latest_version }}
+          LATEST_VERSION: ${{ steps.version.outputs.latest_version }}
+          UPSTREAM_BASE_COMMIT: ${{ env.UPSTREAM_BASE_COMMIT }}
           REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
-          if ! git rev-parse -q --verify "refs/tags/${PREVIOUS_TAG}" >/dev/null; then
-            echo "The last release's tag, ${PREVIOUS_TAG}, isn't in the checkout." >&2
-            exit 1
+          PREVIOUS_TAG="v${LATEST_VERSION}"
+          if [[ "$LATEST_VERSION" != "none" ]] && git rev-parse -q --verify "refs/tags/${PREVIOUS_TAG}" >/dev/null; then
+            # Every commit since the last release, leaving out bot [skip ci] release commits
+            CHANGES="$(git log --no-merges --invert-grep --grep='\[skip ci\]' \
+              --pretty='- %s (%h)' "${PREVIOUS_TAG}..HEAD")"
+            if [[ -z "$CHANGES" ]]; then
+              echo "Nothing has changed since ${PREVIOUS_TAG}; refusing to publish." >&2
+              exit 1
+            fi
+            {
+              echo "## Changes"
+              echo
+              echo "$CHANGES"
+              echo
+              echo "**Full changelog**: ${REPO_URL}/compare/${PREVIOUS_TAG}...v${VERSION}"
+              echo
+              echo "**Documentation & License**: [README](${REPO_URL}/blob/v${VERSION}/README.md) · [GNU GPLv3](${REPO_URL}/blob/v${VERSION}/LICENSE.txt)"
+            } > release-notes.md
+          else
+            # First stable fork release (or no matching vX.Y.Z tag in checkout): write curated
+            # fork highlights plus non-[skip ci] commit history since upstream base f1ffad4.
+            if git cat-file -e "${UPSTREAM_BASE_COMMIT}^{commit}" 2>/dev/null; then
+              CHANGES="$(git log --no-merges --invert-grep --grep='\[skip ci\]' \
+                --pretty='- %s (%h)' "${UPSTREAM_BASE_COMMIT}..HEAD" | head -n 50)"
+            else
+              CHANGES="$(git log --no-merges --invert-grep --grep='\[skip ci\]' \
+                -n 50 --pretty='- %s (%h)' HEAD)"
+            fi
+            {
+              echo "## Trop v${VERSION} — Fork Release Highlights"
+              echo
+              echo "Modified fork of [SwiftyMedia/Trop](https://github.com/SwiftyMedia/Trop) built on iOS 26+ (base \`f1ffad4\`), featuring:"
+              echo
+              echo "- **Audio/Video Smart Switch & Policy Saver:** Instant Audio/Video toggle, \`VideoWarmPolicy\` power/data suspension, and live audio quality badge."
+              echo "- **DJ Automix & Equalizer:** Club Bass Swap, 2-stage Filter Wash, Echo Out, Tape Stop, Quick Cut, Smart Auto/DJ, Silence Trim, BPM Beat-Match, Per-Device EQ, and headphone Auto-EQ."
+              echo "- **60 FPS Word-Synced Lyrics & Translation:** Karaoke sweep, Apple Music-style blur/glow UI, on-device translation plus online fallback (\`translate.googleapis.com\`) with disk caching, inline Translate menu, quick offset controls, and share cards."
+              echo "- **Liquid Glass & Pure Black OLED:** Translucent Liquid Glass toggle, Pure Black OLED mode, configurable Mesh Gradient intensity, redesigned Quick Picks, and Dark App Icon switcher."
+              echo "- **Library Bento Grid & Offline-Only Mode:** Quick Access Bento Grid, \`.offline\` filter, playlist offline-only toggle, queue batch save, \`SmartOfflineCache\` storage limit, and local audio import."
+              echo "- **ListenBrainz & Recap:** Cross-device ListenBrainz scrobbling & Recap sync alongside local Monthly/Yearly Recap and share cards."
+              echo "- **Integrations:** ShazamKit song recognition, Siri Shortcuts (\`AppIntents\`), \`trop://\` deep links, \`song.link\` sharing, Google Cast, AirPlay 2 recovery, Discord Rich Presence, JSON settings backup/restore, and in-app update checker."
+              echo "- **Upstream Sync:** Merged latest fixes from \`SwiftyMedia/Trop\` including \`SwiftyTube 0.1.7\`."
+              echo
+              if [[ -n "${CHANGES:-}" ]]; then
+                echo "## Recent Commits (up to 50, excluding \`[skip ci]\`)"
+                echo
+                echo "$CHANGES"
+                echo
+              fi
+              echo "**Compare with upstream base**: https://github.com/SwiftyMedia/Trop/compare/f1ffad4...seb1cek:Trop:v${VERSION}"
+              echo "**Fork commits**: ${REPO_URL}/commits/v${VERSION}"
+              echo
+              echo "**Full overview & legal notice**: [README](${REPO_URL}/blob/v${VERSION}/README.md) · Licensed under [GNU GPLv3](${REPO_URL}/blob/v${VERSION}/LICENSE.txt)."
+            } > release-notes.md
           fi
-          # Every commit since the last release, leaving out the bot's [skip ci] release commits
-          CHANGES="$(git log --no-merges --invert-grep --grep='\[skip ci\]' \
-            --pretty='- %s (%h)' "${PREVIOUS_TAG}..HEAD")"
-          if [[ -z "$CHANGES" ]]; then
-            echo "Nothing has changed since ${PREVIOUS_TAG}; refusing to publish." >&2
-            exit 1
-          fi
-          {
-            echo "## Changes"
-            echo
-            echo "$CHANGES"
-            echo
-            echo "**Full changelog**: ${REPO_URL}/compare/${PREVIOUS_TAG}...v${VERSION}"
-            echo
-            echo "[Discord](https://discord.gg/QrMwZAfU97)"
-          } > release-notes.md
           cat release-notes.md
 
       - name: Publish GitHub release
@@ -187,7 +249,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
-          BUILD_NUMBER: ${{ github.run_number }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
           REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -223,6 +285,7 @@ jobs:
           from pathlib import Path
 
           version = os.environ["VERSION"]
+          build_number = os.environ["BUILD_NUMBER"]
 
           pbxproj = Path("Trop.xcodeproj/project.pbxproj")
           contents = pbxproj.read_text()
@@ -235,6 +298,15 @@ jobs:
               raise SystemExit(
                   f"Expected exactly two MARKETING_VERSION settings, found {count}."
               )
+          updated, build_count = re.subn(
+              r"CURRENT_PROJECT_VERSION = [0-9]+;",
+              f"CURRENT_PROJECT_VERSION = {build_number};",
+              updated,
+          )
+          if build_count != 2:
+              raise SystemExit(
+                  f"Expected exactly two CURRENT_PROJECT_VERSION settings, found {build_count}."
+              )
           pbxproj.write_text(updated)
 
           path = Path("altstore.json")
@@ -242,7 +314,7 @@ jobs:
           app = source["apps"][0]
           entry = {
               "version": version,
-              "buildVersion": os.environ["BUILD_NUMBER"],
+              "buildVersion": build_number,
               "date": os.environ["DATE"],
               "localizedDescription": os.environ["RELEASE_NOTES"],
               "downloadURL": os.environ["DOWNLOAD_URL"],
@@ -251,7 +323,7 @@ jobs:
           }
           app["versions"] = [entry]
           path.write_text(json.dumps(source, indent=2) + "\n")
-          print(f"Updated altstore.json -> {entry['version']} ({entry['size']} bytes)")
+          print(f"Updated altstore.json -> {entry['version']} build {entry['buildVersion']} ({entry['size']} bytes)")
           PY
 
       - name: Commit release metadata

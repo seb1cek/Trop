@@ -14,19 +14,27 @@ struct NowPlayingMeshBackground: View {
     var isPaused = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.settingsStore) private var settings
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || isPaused)) { context in
-            let time = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
-            MeshGradient(
-                width: 3,
-                height: 3,
-                points: Self.points(at: time),
-                colors: meshColors,
-                smoothsColors: true
-            )
+        let intensity = min(1, max(0, settings.meshBackgroundIntensity))
+        ZStack {
+            Color.black
+            if intensity > 0.01 {
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || isPaused)) { context in
+                    let time = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+                    MeshGradient(
+                        width: 3,
+                        height: 3,
+                        points: Self.points(at: time),
+                        colors: meshColors,
+                        smoothsColors: true
+                    )
+                }
+                .opacity(intensity)
+                .overlay(Color.black.opacity(0.22 + (1 - intensity) * 0.45))
+            }
         }
-        .overlay(Color.black.opacity(0.22))
         .animation(.easeInOut(duration: 0.8), value: colors)
         .allowsHitTesting(false)
         .accessibilityHidden(true)

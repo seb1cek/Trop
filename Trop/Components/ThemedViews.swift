@@ -38,11 +38,15 @@ extension EnvironmentValues {
 private struct ThemedBackgroundModifier: ViewModifier {
     @Environment(\.settingsStore) private var settings
     @Environment(\.isThemedSheet) private var isSheet
+    @Environment(\.colorScheme) private var colorScheme
     let grouped: Bool
 
     func body(content: Content) -> some View {
-        let fill = settings.palette.map { grouped ? $0.groupedBackground : $0.background }
-            ?? (isSheet ? nil : Color(uiColor: grouped ? .systemGroupedBackground : .systemBackground))
+        let isOLED = settings.pureBlackOLED && colorScheme == .dark
+        let fill: Color? = isOLED
+            ? .black
+            : (settings.palette.map { grouped ? $0.groupedBackground : $0.background }
+                ?? (isSheet ? nil : Color(uiColor: grouped ? .systemGroupedBackground : .systemBackground)))
         content
             // A small view such as a loading spinner would otherwise paint only a strip
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -55,10 +59,14 @@ private struct ThemedBackgroundModifier: ViewModifier {
 private struct ThemedRowBackgroundModifier: ViewModifier {
     @Environment(\.settingsStore) private var settings
     @Environment(\.isThemedSheet) private var isSheet
+    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
+        let isOLED = settings.pureBlackOLED && colorScheme == .dark
         content.listRowBackground(
-            settings.palette?.groupedRow ?? (isSheet ? nil : Color(uiColor: .secondarySystemGroupedBackground))
+            isOLED
+                ? Color(white: 0.08)
+                : (settings.palette?.groupedRow ?? (isSheet ? nil : Color(uiColor: .secondarySystemGroupedBackground)))
         )
     }
 }
@@ -73,10 +81,13 @@ extension Color {
 /// Applied only while themed, as any presentation background replaces the glass
 private struct ThemedSheetModifier: ViewModifier {
     @Environment(\.settingsStore) private var settings
+    @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         Group {
-            if let palette = settings.palette {
+            if settings.pureBlackOLED && colorScheme == .dark {
+                content.presentationBackground(.black)
+            } else if let palette = settings.palette {
                 content.presentationBackground(palette.groupedBackground)
             } else {
                 content

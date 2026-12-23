@@ -244,6 +244,8 @@ struct PlaylistDetailView: View {
     @State private var showMoreSheet = false
     @State private var pendingRoute: DetailRoute?
     @State private var searchText = ""
+    @State private var offlineOnly = false
+    @ObservedObject private var downloadManager = DownloadManager.shared
     @State private var isSelecting = false
     /// Selected rows by position in the full list (a playlist can hold the same song twice)
     @State private var selection: Set<Int> = []
@@ -271,12 +273,15 @@ struct PlaylistDetailView: View {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Songs with their position in the full list, narrowed by the search
+    /// Songs with their position in the full list, narrowed by search and optional offline filter
     private func visibleEntries(of playlist: PlaylistDetailInfo) -> [(index: Int, song: SongItem)] {
-        let all = playlist.songs.enumerated().map { (index: $0.offset, song: $0.element) }
+        var entries = playlist.songs.enumerated().map { (index: $0.offset, song: $0.element) }
+        if offlineOnly {
+            entries = entries.filter { downloadManager.isDownloaded(videoId: $0.song.videoId) }
+        }
         let query = trimmedQuery
-        guard !query.isEmpty else { return all }
-        return all.filter { entry in
+        guard !query.isEmpty else { return entries }
+        return entries.filter { entry in
             entry.song.title.localizedStandardContains(query)
                 || entry.song.artists.contains { $0.name.localizedStandardContains(query) }
                 || (entry.song.album?.localizedStandardContains(query) ?? false)
@@ -368,7 +373,21 @@ struct PlaylistDetailView: View {
 
     @ToolbarContentBuilder
     private var selectionToolbar: some ToolbarContent {
-        if !showsUploadsEmptyState {
+        if !showsUploadsEmptyState, !isSelecting {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    if SettingsStore.shared.hapticsEnabled {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        offlineOnly.toggle()
+                    }
+                } label: {
+                    Image(systemName: offlineOnly ? "arrow.down.circle.fill" : "arrow.down.circle")
+                        .foregroundStyle(offlineOnly ? SettingsStore.shared.accentColor : .primary)
+                }
+                .accessibilityLabel(offlineOnly ? "Show all songs" : "Show offline songs only")
+            }
             DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
         }
         if viewModel.autoRoute == .uploaded, !isSelecting, !showsUploadsEmptyState {
@@ -455,11 +474,25 @@ struct PlaylistDetailView: View {
             }
 
             if entries.isEmpty {
-                VStack(spacing: 8) {
-                    Spacer().frame(height: 40)
-                    Text("No songs found")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                VStack(spacing: 10) {
+                    Spacer().frame(height: 36)
+                    if offlineOnly {
+                        Image(systemName: "arrow.down.circle")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                        Text("No offline songs in this playlist")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Button("Show All Songs") {
+                            withAnimation(.easeInOut(duration: 0.2)) { offlineOnly = false }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    } else {
+                        Text("No songs found")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .listRowInsets(EdgeInsets())
@@ -477,7 +510,7 @@ struct PlaylistDetailView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 }
-            } else if isEditable && trimmedQuery.isEmpty {
+            } else if isEditable && trimmedQuery.isEmpty && !offlineOnly {
                 ForEach(entries, id: \.index) { entry in
                     songRow(song: entry.song, index: entry.index, in: playlist, editable: true)
                 }
@@ -750,11 +783,19 @@ struct PlaylistDetailView: View {
     // MARK: - Actions
 
     private func playAll(_ playlist: PlaylistDetailInfo) {
-        PlaybackQueue.play(playlist.songs, log: Log.playlistDetail, context: "playAll")
+        let songs = (offlineOnly || !trimmedQuery.isEmpty)
+            ? visibleEntries(of: playlist).map(\.song)
+            : playlist.songs
+        guard !songs.isEmpty else { return }
+        PlaybackQueue.play(songs, log: Log.playlistDetail, context: "playAll")
     }
 
     private func shufflePlay(_ playlist: PlaylistDetailInfo) {
-        PlaybackQueue.playShuffled(playlist.songs, log: Log.playlistDetail, context: "shufflePlay")
+        let songs = (offlineOnly || !trimmedQuery.isEmpty)
+            ? visibleEntries(of: playlist).map(\.song)
+            : playlist.songs
+        guard !songs.isEmpty else { return }
+        PlaybackQueue.playShuffled(songs, log: Log.playlistDetail, context: "shufflePlay")
     }
 
     private func playSong(_ song: SongItem, in playlist: PlaylistDetailInfo) {

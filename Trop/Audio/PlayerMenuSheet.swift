@@ -155,6 +155,25 @@ struct PlayerMenuSheet: View {
                     }
                     .buttonStyle(.plain)
                     MenuDivider()
+                    if NowPlaying.shared.hasVideo && !CastController.shared.isCasting {
+                        let isVideo = NowPlaying.shared.isVideoMode
+                        let isSuspended = NowPlaying.shared.prefersVideoMode && NowPlaying.shared.isVideoSuspendedByPolicy && !isVideo
+                        MenuRow(
+                            icon: isVideo ? "music.note" : "play.rectangle",
+                            title: isVideo ? "Switch to Audio" : "Switch to Video",
+                            subtitle: isSuspended
+                                ? "Paused by power or data saver"
+                                : "Keeps your playback position"
+                        ) {
+                            if isVideo {
+                                NowPlaying.shared.leaveVideoMode()
+                            } else {
+                                PlayerController.shared.setVideoMode()
+                            }
+                            dismiss()
+                        }
+                        MenuDivider()
+                    }
                     MenuRow(
                         icon: "slider.horizontal.3",
                         title: "Customize Radio",

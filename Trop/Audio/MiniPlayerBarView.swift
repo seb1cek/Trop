@@ -253,6 +253,9 @@ struct MiniPlayerBarView: View {
                     }
                 case .vertical:
                     if value.translation.height < -40 {
+                        if SettingsStore.shared.hapticsEnabled {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
                         onExpand()
                     }
                 case nil:
@@ -268,6 +271,9 @@ struct MiniPlayerBarView: View {
 
     private func commitSwipe(to direction: SwipeDirection, pageWidth: CGFloat) {
         isCommitting = true
+        if SettingsStore.shared.hapticsEnabled {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
         let target: CGFloat = direction == .next ? -pageWidth : pageWidth
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
             dragOffset = target

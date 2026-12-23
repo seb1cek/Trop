@@ -63,9 +63,9 @@ final class PerDeviceEQManager {
             forName: AVAudioSession.routeChangeNotification,
             object: nil,
             queue: .main
-        ) { [weak self] _ in
+        ) { _ in
             Task { @MainActor in
-                self?.handleRouteChange()
+                PerDeviceEQManager.shared.handleRouteChange()
             }
         }
         if SettingsStore.shared.perDeviceEQEnabled {

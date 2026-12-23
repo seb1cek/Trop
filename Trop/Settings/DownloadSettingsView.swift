@@ -44,6 +44,13 @@ struct DownloadSettingsView: View {
                         Text("30 tracks").tag(30)
                         Text("50 tracks").tag(50)
                     }
+                    Picker("Storage Limit", selection: $settings.smartOfflineCacheMaxGB) {
+                        Text("Unlimited").tag(0.0)
+                        Text("1 GB").tag(1.0)
+                        Text("2 GB").tag(2.0)
+                        Text("5 GB").tag(5.0)
+                        Text("10 GB").tag(10.0)
+                    }
                     Button {
                         Task { await SmartOfflineCache.shared.syncNow(requireWiFi: true) }
                     } label: {
