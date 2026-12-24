@@ -24,6 +24,9 @@ final class HomeViewModel {
         didSet { mergeSections() }
     }
 
+    /// True until the feed arrives or fails; Home shows placeholders in its place
+    private(set) var isFeedLoading = true
+
     private var isHomeDataLoaded = false
     private var isLoadingMore = false
     private var loadGeneration = 0
@@ -127,6 +130,8 @@ final class HomeViewModel {
     func refresh(reshufflingQuickPicks: Bool = false) async {
         guard !isRefreshing else { return }
         isRefreshing = true
+        // The loading page takes over, as a list that stays doesn't slide back after a pull
+        isLoading = true
         cachedLocalSections = []
         cachedPhase2Sections = []
         if reshufflingQuickPicks {
@@ -138,7 +143,8 @@ final class HomeViewModel {
 
     func restoreSession() async {
         let loggedIn = await cookieStore.isLoggedIn()
-        isLoggedIn = loggedIn
+        // Once Home has loaded, only `handleSessionChange` may change this
+        if !isHomeDataLoaded { isLoggedIn = loggedIn }
         guard loggedIn else { return }
         await InnerTubeClient.tropShared.loadState(from: cookieStore)
     }
@@ -148,7 +154,9 @@ final class HomeViewModel {
         isLoggedIn && SettingsStore.shared.trackPlayHistory
     }
 
+    /// Reloads the personal shelves after signing in or out; restoring the saved session isn't a change
     func handleSessionChange(loggedIn: Bool) {
+        guard loggedIn != isLoggedIn else { return }
         isLoggedIn = loggedIn
         refreshLocalSections()
         if loggedIn {
@@ -180,10 +188,12 @@ final class HomeViewModel {
             isLoading = false
         }
 
+        isFeedLoading = homePage == nil
         async let localTask: Void = storeLocalSections()
         async let homeWork: Void = fetchHomePage(generation: generation)
         _ = await (localTask, homeWork)
         guard generation == loadGeneration else { return }
+        isFeedLoading = false
         mergeSections()
         isLoading = false
 
@@ -242,18 +252,23 @@ final class HomeViewModel {
     private func fetchHomePage(generation: Int) async {
         do {
             let json = try await InnerTubeClient.tropShared.browse(browseId: "FEmusic_home")
+            guard generation == loadGeneration, !Task.isCancelled else { return }
             guard let page = YouTubeMusicHomeParser.page(in: json).map(HomePage.init) else {
-                if generation == loadGeneration, homePage == nil {
+                if homePage == nil {
                     error = InnerTubeError.decodingFailed
                 }
                 return
             }
+            // The new feed isn't filtered by a chip
+            cleanup.chipTask?.cancel()
+            selectedChip = nil
+            previousHomePage = nil
             Self.saveCachedHomeJSON(json)
             homePage = page
         } catch {
-            if generation == loadGeneration {
-                self.error = error
-            }
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            Log.homeViewModel.error("Home feed failed: \(error)")
+            self.error = error
         }
     }
 
