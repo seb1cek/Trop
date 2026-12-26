@@ -134,8 +134,11 @@ private struct TropSurfaceModifier: ViewModifier {
             content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
         } else {
             content
-                .background(Color.themed(\.fill, else: Color.primary.opacity(0.06)), in: shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75))
+                .background(
+                    Color.themed(\.groupedRow, else: Color(uiColor: .tertiarySystemGroupedBackground)),
+                    in: shape
+                )
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
         }
     }
 }
@@ -149,8 +152,11 @@ private struct TropCapsuleSurfaceModifier: ViewModifier {
             content.glassEffect(interactive ? .regular.interactive() : .regular, in: Capsule())
         } else {
             content
-                .background(Color.themed(\.fill, else: Color.primary.opacity(0.06)), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75))
+                .background(
+                    Color.themed(\.groupedRow, else: Color(uiColor: .tertiarySystemGroupedBackground)),
+                    in: Capsule()
+                )
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75))
         }
     }
 }

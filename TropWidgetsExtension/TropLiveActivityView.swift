@@ -21,31 +21,25 @@ struct TropLiveActivityWidget: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     LiveActivityArtwork(
                         filename: context.state.artworkFilename,
-                        size: 48,
-                        cornerRadius: 11,
+                        size: 42,
+                        cornerRadius: 10,
                         artworkData: context.state.artworkData
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(.white.opacity(0.14), lineWidth: 0.75)
                     )
-                    .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+                    .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
                 }
 
                 DynamicIslandExpandedRegion(.trailing) {
                     if context.state.isAutomixActive {
-                        Label("MIX", systemImage: "waveform.path.ecg")
-                            .font(.caption2.weight(.heavy))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(accent.opacity(0.22), in: Capsule())
-                            .overlay(Capsule().strokeBorder(accent.opacity(0.45), lineWidth: 0.75))
+                        MixPillBadge(isActive: true, accent: accent, compact: true)
                     } else {
                         Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(accent)
-                            .frame(width: 28, height: 28)
+                            .frame(width: 26, height: 26)
                             .background(.white.opacity(0.08), in: Circle())
                     }
                 }
@@ -65,7 +59,7 @@ struct TropLiveActivityWidget: Widget {
                 }
 
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 6) {
                         if !context.state.lyricLine.isEmpty {
                             LiveActivityLyricsCard(
                                 line: context.state.lyricLine,
@@ -75,38 +69,40 @@ struct TropLiveActivityWidget: Widget {
                             )
                         }
 
-                        LiveActivityProgressBar(state: context.state, accent: accent, showTimes: true)
+                        LiveActivityProgressBar(state: context.state, accent: accent, showTimes: false)
 
-                        HStack(spacing: 20) {
+                        HStack(spacing: 18) {
                             TropWidgetControlButton(intent: TropWidgetPreviousIntent(), actionHost: "previous") {
                                 Image(systemName: "backward.fill")
-                                    .font(.footnote.weight(.semibold))
+                                    .font(.caption.weight(.semibold))
                                     .foregroundStyle(.white)
-                                    .frame(width: 34, height: 34)
+                                    .frame(width: 28, height: 28)
                                     .background(.white.opacity(0.12), in: Circle())
                                     .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.75))
                             }
 
                             TropWidgetControlButton(intent: TropWidgetPlayPauseIntent(), actionHost: "playpause") {
                                 Image(systemName: context.state.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.body.weight(.bold))
+                                    .font(.footnote.weight(.bold))
                                     .foregroundStyle(.black)
-                                    .frame(width: 40, height: 40)
+                                    .frame(width: 32, height: 32)
                                     .background(.white, in: Circle())
-                                    .shadow(color: accent.opacity(context.state.isPlaying ? 0.35 : 0), radius: 8, y: 2)
+                                    .shadow(color: accent.opacity(context.state.isPlaying ? 0.35 : 0), radius: 6, y: 2)
                             }
 
                             TropWidgetControlButton(intent: TropWidgetNextIntent(), actionHost: "next") {
                                 Image(systemName: "forward.fill")
-                                    .font(.footnote.weight(.semibold))
+                                    .font(.caption.weight(.semibold))
                                     .foregroundStyle(.white)
-                                    .frame(width: 34, height: 34)
+                                    .frame(width: 28, height: 28)
                                     .background(.white.opacity(0.12), in: Circle())
                                     .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.75))
                             }
                         }
+                        .padding(.bottom, 2)
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 2)
+                    .padding(.horizontal, 4)
                 }
             } compactLeading: {
                 LiveActivityArtwork(
@@ -124,6 +120,8 @@ struct TropLiveActivityWidget: Widget {
                     Text("MIX")
                         .font(.system(size: 10, weight: .heavy, design: .rounded))
                         .foregroundStyle(accent)
+                        .lineLimit(1)
+                        .fixedSize()
                 } else {
                     Image(systemName: context.state.isPlaying ? "waveform" : "pause.fill")
                         .font(.caption2.weight(.bold))
@@ -162,21 +160,21 @@ private struct TropLockScreenLiveView: View {
                 endPoint: .bottomTrailing
             )
 
-            VStack(alignment: .leading, spacing: 11) {
-                HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 10) {
                     LiveActivityArtwork(
                         filename: state.artworkFilename,
-                        size: 56,
-                        cornerRadius: 13,
+                        size: 40,
+                        cornerRadius: 10,
                         artworkData: state.artworkData
                     )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(.white.opacity(0.14), lineWidth: 0.75)
                     )
-                    .shadow(color: .black.opacity(0.38), radius: 8, y: 4)
+                    .shadow(color: .black.opacity(0.38), radius: 6, y: 3)
 
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(state.title)
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(.white)
@@ -190,25 +188,7 @@ private struct TropLockScreenLiveView: View {
                     Spacer(minLength: 4)
 
                     TropWidgetControlButton(intent: TropWidgetToggleAutomixIntent(), actionHost: "automix") {
-                        Label(
-                            state.isAutomixActive ? "MIX" : "OFF",
-                            systemImage: "waveform.path.ecg"
-                        )
-                        .font(.caption2.weight(.heavy))
-                        .foregroundStyle(state.isAutomixActive ? accent : .white.opacity(0.6))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(
-                            state.isAutomixActive ? accent.opacity(0.24) : Color.white.opacity(0.1),
-                            in: Capsule()
-                        )
-                        .overlay(
-                            Capsule().strokeBorder(
-                                state.isAutomixActive ? accent.opacity(0.5) : Color.white.opacity(0.12),
-                                lineWidth: 0.75
-                            )
-                        )
-                        .shadow(color: state.isAutomixActive ? accent.opacity(0.28) : .clear, radius: 6, y: 2)
+                        MixPillBadge(isActive: state.isAutomixActive, accent: accent, compact: false)
                     }
                 }
 
@@ -223,7 +203,7 @@ private struct TropLockScreenLiveView: View {
 
                 LiveActivityProgressBar(state: state, accent: accent, showTimes: true)
 
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     if !state.nextTrackTitle.isEmpty {
                         HStack(spacing: 4) {
                             Image(systemName: "text.line.first.and.arrowtriangle.forward")
@@ -245,34 +225,35 @@ private struct TropLockScreenLiveView: View {
                     HStack(spacing: 10) {
                         TropWidgetControlButton(intent: TropWidgetPreviousIntent(), actionHost: "previous") {
                             Image(systemName: "backward.fill")
-                                .font(.footnote.weight(.semibold))
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(.white)
-                                .frame(width: 36, height: 36)
+                                .frame(width: 28, height: 28)
                                 .background(.white.opacity(0.12), in: Circle())
                                 .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.75))
                         }
 
                         TropWidgetControlButton(intent: TropWidgetPlayPauseIntent(), actionHost: "playpause") {
                             Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.body.weight(.bold))
+                                .font(.footnote.weight(.bold))
                                 .foregroundStyle(.black)
-                                .frame(width: 42, height: 42)
+                                .frame(width: 32, height: 32)
                                 .background(.white, in: Circle())
-                                .shadow(color: accent.opacity(state.isPlaying ? 0.35 : 0), radius: 8, y: 2)
+                                .shadow(color: accent.opacity(state.isPlaying ? 0.35 : 0), radius: 6, y: 2)
                         }
 
                         TropWidgetControlButton(intent: TropWidgetNextIntent(), actionHost: "next") {
                             Image(systemName: "forward.fill")
-                                .font(.footnote.weight(.semibold))
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(.white)
-                                .frame(width: 36, height: 36)
+                                .frame(width: 28, height: 28)
                                 .background(.white.opacity(0.12), in: Circle())
                                 .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.75))
                         }
                     }
                 }
             }
-            .padding(14)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
         }
         .overlay(alignment: .top) {
             LinearGradient(
@@ -285,6 +266,35 @@ private struct TropLockScreenLiveView: View {
     }
 }
 
+private struct MixPillBadge: View {
+    let isActive: Bool
+    let accent: Color
+    let compact: Bool
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "waveform.path.ecg")
+            Text(isActive ? "MIX" : "OFF")
+        }
+        .font(.system(size: 10, weight: .heavy, design: .rounded))
+        .lineLimit(1)
+        .fixedSize()
+        .foregroundStyle(isActive ? .white : .white.opacity(0.62))
+        .padding(.horizontal, compact ? 7 : 8)
+        .padding(.vertical, compact ? 3 : 4)
+        .background(
+            isActive ? accent.opacity(0.45) : Color.white.opacity(0.1),
+            in: Capsule()
+        )
+        .overlay(
+            Capsule().strokeBorder(
+                isActive ? accent.opacity(0.75) : Color.white.opacity(0.14),
+                lineWidth: 0.75
+            )
+        )
+    }
+}
+
 private struct LiveActivityLyricsCard: View {
     let line: String
     let translatedLine: String
@@ -292,31 +302,31 @@ private struct LiveActivityLyricsCard: View {
     let compact: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
             Capsule()
                 .fill(accent)
                 .frame(width: 2.5)
                 .padding(.vertical, 1)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(line)
-                    .font(compact ? .caption.weight(.semibold) : .footnote.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.white)
-                    .lineLimit(compact ? 1 : 2)
+                    .lineLimit(1)
                 if !translatedLine.isEmpty {
                     Text(translatedLine)
-                        .font(compact ? .caption2 : .caption)
+                        .font(.caption2)
                         .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, compact ? 6 : 7)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: compact ? 10 : 12, style: .continuous))
+        .padding(.horizontal, compact ? 8 : 9)
+        .padding(.vertical, compact ? 4 : 4)
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: compact ? 9 : 10, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: compact ? 10 : 12, style: .continuous)
+            RoundedRectangle(cornerRadius: compact ? 9 : 10, style: .continuous)
                 .strokeBorder(.white.opacity(0.1), lineWidth: 0.75)
         )
     }
@@ -328,7 +338,7 @@ private struct LiveActivityProgressBar: View {
     var showTimes = false
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2) {
             if state.isPlaying, let start = state.playbackStartDate, state.duration > 1 {
                 let end = start.addingTimeInterval(state.duration)
                 if end > start {
@@ -361,7 +371,7 @@ private struct LiveActivityProgressBar: View {
     }
 
     private var staticBar: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 2) {
             ProgressView(value: min(1, max(0, state.progress)))
                 .progressViewStyle(.linear)
                 .tint(accent)

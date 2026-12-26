@@ -451,7 +451,7 @@ struct SongSelectionActionBar: View {
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .tropSurface(cornerRadius: 18, interactive: true)
         .opacity(songs.isEmpty ? 0.45 : 1)
     }
 }
