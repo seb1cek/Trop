@@ -510,6 +510,31 @@ final class SettingsStore {
         }
     }
 
+    // MARK: - Live Activity & Widgets
+
+    var liveActivityEnabled: Bool {
+        didSet {
+            Self.defaults.set(liveActivityEnabled, forKey: Keys.liveActivityEnabled)
+            let enabled = liveActivityEnabled
+            Task { @MainActor in
+                if !enabled {
+                    LiveActivityManager.shared.endActivity()
+                } else {
+                    LiveActivityManager.shared.syncNowPlaying(force: true)
+                }
+            }
+        }
+    }
+
+    var liveActivityShowLyrics: Bool {
+        didSet {
+            Self.defaults.set(liveActivityShowLyrics, forKey: Keys.liveActivityShowLyrics)
+            Task { @MainActor in
+                LiveActivityManager.shared.syncNowPlaying(force: true)
+            }
+        }
+    }
+
     // MARK: - Content
 
     var hideExplicit: Bool {
@@ -762,6 +787,8 @@ final class SettingsStore {
         static let shakeAction = "settings.shakeAction"
         static let perDeviceEQEnabled = "settings.perDeviceEQEnabled"
         static let deviceEQProfiles = "settings.deviceEQProfiles"
+        static let liveActivityEnabled = "settings.liveActivityEnabled"
+        static let liveActivityShowLyrics = "settings.liveActivityShowLyrics"
     }
 
     private static let defaults: UserDefaults = .standard
@@ -863,6 +890,8 @@ final class SettingsStore {
         rowSwipeActions = Self.load(Keys.rowSwipeActions, default: true)
         shakeAction = Self.loadEnum(Keys.shakeAction, default: .off)
         perDeviceEQEnabled = Self.load(Keys.perDeviceEQEnabled, default: false)
+        liveActivityEnabled = Self.load(Keys.liveActivityEnabled, default: true)
+        liveActivityShowLyrics = Self.load(Keys.liveActivityShowLyrics, default: true)
         refreshPalette()
     }
 }

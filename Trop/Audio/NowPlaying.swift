@@ -751,6 +751,7 @@ final class NowPlaying {
         }
         SponsorBlockIntegration.shared.tick()
         ListenBrainzIntegration.shared.tick()
+        LiveActivityManager.shared.tick()
         // The Cast device plays its queued songs back to back, with no crossfade
         if !cast.isCasting {
             CrossfadeController.shared.tick(position: sample.pos, duration: sample.dur)

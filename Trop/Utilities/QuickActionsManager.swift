@@ -94,6 +94,10 @@ final class TropAppDelegate: NSObject, UIApplicationDelegate {
         config.delegateClass = TropSceneDelegate.self
         return config
     }
+
+    func applicationWillTerminate(_ application: UIApplication) {
+        LiveActivityManager.shared.endAllActivitiesOnTerminate()
+    }
 }
 
 extension Notification.Name {

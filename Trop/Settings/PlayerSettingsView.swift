@@ -83,6 +83,25 @@ struct PlayerSettingsView: View {
             }
 
             Section {
+                SettingsToggleRow(
+                    "Live Activity & Dynamic Island",
+                    icon: "platter.filled.top.and.arrow.up.iphone",
+                    isOn: $settings.liveActivityEnabled
+                )
+                if settings.liveActivityEnabled {
+                    SettingsToggleRow(
+                        "Show Live Lyrics",
+                        icon: "quote.bubble",
+                        isOn: $settings.liveActivityShowLyrics
+                    )
+                }
+            } header: {
+                Text("Live Activity & Widgets")
+            } footer: {
+                Text("Shows Now Playing, live synced lyrics, and Automix controls on the Lock Screen and Dynamic Island.")
+            }
+
+            Section {
                 SettingsToggleRow("Swipe Artwork to Skip", icon: "hand.draw", isOn: $settings.artworkSwipeNavigation)
                 SettingsToggleRow("Swipe Song Rows", icon: "hand.point.right", isOn: $settings.rowSwipeActions)
                 SettingsPickerRow("Shake Gesture", icon: "iphone.gen3.radiowaves.left.and.right", selection: $settings.shakeAction)

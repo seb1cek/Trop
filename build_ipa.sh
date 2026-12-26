@@ -269,6 +269,12 @@ add_swift_runtime_rpath "$OUTPUT_APP_PATH"
 codesign --remove "$OUTPUT_APP_PATH" || true
 rm -rf "$OUTPUT_APP_PATH/_CodeSignature"
 rm -rf "$OUTPUT_APP_PATH/embedded.mobileprovision"
+if [ -d "$OUTPUT_APP_PATH/PlugIns" ]; then
+    find "$OUTPUT_APP_PATH/PlugIns" -maxdepth 2 -name "*.appex" | while read -r appex; do
+        codesign --remove "$appex" || true
+        rm -rf "$appex/_CodeSignature" "$appex/embedded.mobileprovision"
+    done
+fi
 
 rm -rf "$PAYLOAD_DIR"
 mkdir -p "$PAYLOAD_DIR"

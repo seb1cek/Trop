@@ -202,13 +202,23 @@ workflows:
 
           p = Path("altstore.json")
           src = json.loads(p.read_text())
-          src["apps"][0]["versions"] = [{
+          src["news"] = src.get("news", [])
+          app = src["apps"][0]
+          desc = f"Codemagic build #{build_num}: {os.environ['NOTES']}"
+          size_int = int(os.environ["SIZE"])
+          app["beta"] = False
+          app["version"] = app_ver
+          app["versionDate"] = os.environ["DATE"]
+          app["versionDescription"] = desc
+          app["downloadURL"] = dl_url
+          app["size"] = size_int
+          app["versions"] = [{
               "version": app_ver,
               "buildVersion": build_num,
               "date": os.environ["DATE"],
-              "localizedDescription": f"Codemagic build #{build_num}: {os.environ['NOTES']}",
+              "localizedDescription": desc,
               "downloadURL": dl_url,
-              "size": int(os.environ["SIZE"]),
+              "size": size_int,
               "minOSVersion": "26.0",
           }]
           p.write_text(json.dumps(src, indent=2) + "\n")

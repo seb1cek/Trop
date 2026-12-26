@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import SwiftUI
 
 enum ParsedMusicLink: Equatable {
     case song(videoId: String)
@@ -82,24 +83,39 @@ final class MusicLinkHandler {
         guard let host = url.host?.lowercased() else { return false }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch host {
+        case "player", "nowplaying":
+            AppRouter.shared.expandPlayer()
+            return true
+        case "liked":
+            AppRouter.shared.selectedTabIndex = 1
+            AppRouter.shared.libraryPath.append(DetailRoute.autoPlaylist(.likedSongs))
+            return true
+        case "search":
+            AppRouter.shared.selectedTabIndex = 3
+            return true
         case "shazam", "recognize":
             AppRouter.shared.openSongRecognizer()
             return true
         case "playpause", "toggle":
             PlayerController.shared.togglePlayPause()
+            LiveActivityManager.shared.syncNowPlaying(force: true)
             return true
         case "next":
             NowPlaying.shared.playNext()
+            LiveActivityManager.shared.syncNowPlaying(force: true)
             return true
         case "previous", "prev":
             NowPlaying.shared.playPrevious()
+            LiveActivityManager.shared.syncNowPlaying(force: true)
             return true
         case "shuffle":
             NowPlaying.shared.shuffleQueue()
+            LiveActivityManager.shared.syncNowPlaying(force: true)
             return true
         case "automix":
             SettingsStore.shared.automixEnabled.toggle()
             PlayerController.shared.applyPlaybackSettings()
+            LiveActivityManager.shared.syncNowPlaying(force: true)
             return true
         case "sleep":
             let minutes = items.first(where: { $0.name == "minutes" })?.value.flatMap(Int.init) ?? 30

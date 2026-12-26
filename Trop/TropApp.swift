@@ -30,6 +30,7 @@ struct TropApp: App {
         Task { @MainActor in await BlockList.shared.load() }
         Task { @MainActor in SmartOfflineCache.shared.syncOnLaunchIfEnabled() }
         Task { @MainActor in PerDeviceEQManager.shared.startObserving() }
+        Task { @MainActor in LiveActivityManager.shared.start() }
         // Warm up the PoToken WebView early so the first song doesn't wait on it
         Task(priority: .utility) {
             try? await Task.sleep(for: .seconds(1))
