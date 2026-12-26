@@ -1,23 +1,30 @@
 {
   "name": "Trop",
   "subtitle": "YouTube Music client for iOS",
-  "description": "A free, open source YouTube Music client for iOS with ad-free playback, DJ Automix, word-synced lyrics, offline downloads, ListenBrainz & Recap, and Liquid Glass / OLED themes.",
+  "description": "A free, open source YouTube Music client for iOS with ad-free playback, Dynamic Island Live Activities, Widgets, DJ Automix, word-synced lyrics, offline downloads, ListenBrainz & Recap, and Liquid Glass / OLED themes.",
   "iconURL": "https://raw.githubusercontent.com/seb1cek/Trop/main/Trop/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
   "website": "https://github.com/seb1cek/Trop",
   "tintColor": "#8C0616",
   "featuredApps": [
     "com.686udjie.Trop"
   ],
+  "news": [],
   "apps": [
     {
       "name": "Trop",
       "bundleIdentifier": "com.686udjie.Trop",
       "developerName": "seb1cek (fork of SwiftyMedia/Trop)",
       "subtitle": "YouTube Music client for iOS",
-      "localizedDescription": "A free, open source YouTube Music client for iOS (v0.2.0 fork of SwiftyMedia/Trop) built for an ad-free, customizable listening experience.\n\n\u2022 DJ Automix & Equalizer \u2014 Club Bass Swap, Filter Wash, Echo Out, Tape Stop, Smart Auto/DJ, Silence Trim, Per-Device EQ, and headphone Auto-EQ\n\u2022 Audio/Video Switch \u2014 instant mode toggle with power/data saver suspension and live audio quality badge\n\u2022 60 FPS Word-Synced Lyrics \u2014 karaoke sweep, blur/glow UI, on-device and online translation fallback with disk cache, quick offset controls, and share cards\n\u2022 Liquid Glass & Pure Black OLED \u2014 translucent surface toggle, configurable Mesh Gradient intensity, redesigned Quick Picks, and Dark App Icon\n\u2022 Smart Offline Cache & Bento Library \u2014 offline-only filter/search, playlist offline toggle, queue batch Save, configurable storage limit, and local audio import\n\u2022 ListenBrainz & Recap \u2014 scrobbling, cross-device Recap sync, local Monthly/Yearly stats, and shareable Recap cards\n\u2022 ShazamKit & Siri Shortcuts \u2014 built-in song recognition, App Intents, trop:// deep links, song.link share, Google Cast, AirPlay 2 recovery, and Discord Rich Presence\n\u2022 Library sync, SponsorBlock, Queue Guard, Smart Shuffle, JSON backup/restore, and in-app update checker\n\nRequires iOS 26 or later. Licensed under GNU GPLv3.",
+      "localizedDescription": "A free, open source YouTube Music client for iOS (v0.2.2 fork of SwiftyMedia/Trop) built for an ad-free, customizable listening experience.\n\n• Dynamic Island & Lock Screen Live Activity — Now Playing artwork, live synced lyrics + translation, MIX Automix badge, live progress timer, background AppIntents controls, and compact <160 pt layout\n• Home & Lock Screen Widgets — Small/Medium/Large Now Playing, Up Next, Recently Played, Quick Actions, and Lock Screen accessories\n• DJ Automix & Equalizer — Club Bass Swap, Filter Wash, Echo Out, Tape Stop, Smart Auto/DJ, Silence Trim, Per-Device EQ, and headphone Auto-EQ\n• Audio/Video Switch — instant mode toggle with power/data saver suspension and live audio quality badge\n• 60 FPS Word-Synced Lyrics — karaoke sweep, blur/glow UI, on-device and online translation fallback with disk cache, quick offset controls, and share cards\n• Liquid Glass & Pure Black OLED — crisp Liquid Glass vs Solid Matte surface toggle, configurable Mesh Gradient intensity, redesigned Quick Picks, and Dark App Icon\n• Smart Offline Cache & Bento Library — offline-only filter/search, playlist offline toggle, queue batch Save, configurable storage limit, and local audio import\n• ListenBrainz & Recap — scrobbling, cross-device Recap sync, local Monthly/Yearly stats, and shareable Recap cards\n• ShazamKit & Siri Shortcuts — built-in song recognition, App Intents, trop:// deep links, song.link share, Google Cast, AirPlay 2 recovery, and Discord Rich Presence\n• Faster Home loading & pull-to-refresh fix (ported from upstream 5a12a96), Queue Guard, Smart Shuffle, JSON backup/restore, and in-app update checker\n\nSideStore tip: choose \"Keep App Extensions (Use Main Profile)\" so Widgets & Live Activities install cleanly.\n\nRequires iOS 26 or later. Licensed under GNU GPLv3.",
       "iconURL": "https://raw.githubusercontent.com/seb1cek/Trop/main/Trop/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
       "tintColor": "#8C0616",
       "category": "entertainment",
+      "beta": false,
+      "version": "0.2.2",
+      "versionDate": "2026-12-26T19:27:54Z",
+      "versionDescription": "Trop v0.2.2 (build 63): Dynamic Island & Lock Screen Live Activity with live lyrics, Home/Lock Screen Widgets, faster Home & pull-to-refresh fix (5a12a96), and Liquid Glass Surfaces toggle fix.",
+      "downloadURL": "https://github.com/seb1cek/Trop/releases/download/v0.2.2/Trop.ipa",
+      "size": 42354866,
       "screenshotURLs": [
         "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/home.jpg",
         "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/player.jpg",
@@ -30,6 +37,15 @@
         "https://raw.githubusercontent.com/seb1cek/Trop/main/.github/assets/recap.jpg"
       ],
       "versions": [
+        {
+          "version": "0.2.2",
+          "buildVersion": "63",
+          "date": "2026-12-26T19:27:54Z",
+          "localizedDescription": "Trop v0.2.2 (build 63): Dynamic Island & Lock Screen Live Activity with live lyrics, Home/Lock Screen Widgets, faster Home & pull-to-refresh fix (5a12a96), and Liquid Glass Surfaces toggle fix.",
+          "downloadURL": "https://github.com/seb1cek/Trop/releases/download/v0.2.2/Trop.ipa",
+          "size": 42354866,
+          "minOSVersion": "26.0"
+        },
         {
           "version": "0.2.0",
           "buildVersion": "58",

@@ -10,14 +10,14 @@
 
 <p align="center">
   A free, open-source, native YouTube Music client for iOS — forked and heavily extended from <a href="https://github.com/SwiftyMedia/Trop">SwiftyMedia/Trop</a>.<br />
-  Built with SwiftUI, <code>libmpv</code>, and <code>ffmpeg-kit-next</code>, featuring DJ Automix, smart Audio/Video switching, 60 FPS word-synced lyrics with translation, offline-first listening, local stats, ListenBrainz scrobbling, ShazamKit, and Siri Shortcuts.
+  Built with SwiftUI, <code>libmpv</code>, and <code>ffmpeg-kit-next</code>, featuring Dynamic Island Live Activities, Home &amp; Lock Screen Widgets, DJ Automix, smart Audio/Video switching, 60 FPS word-synced lyrics with translation, offline-first listening, local stats, ListenBrainz scrobbling, ShazamKit, and Siri Shortcuts.
 </p>
 
 <p align="center">
   <a href="LICENSE.txt"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="License: GPLv3" /></a>
   <img src="https://img.shields.io/badge/iOS-26%2B-000000?logo=apple&logoColor=white" alt="iOS 26+" />
   <img src="https://img.shields.io/badge/SwiftUI-libmpv-8C0616?logo=swift&logoColor=white" alt="SwiftUI + libmpv" />
-  <a href="https://github.com/seb1cek/Trop/releases"><img src="https://img.shields.io/badge/Release-v0.2.0-brightgreen" alt="v0.2.0 Release" /></a>
+  <a href="https://github.com/seb1cek/Trop/releases"><img src="https://img.shields.io/badge/Release-v0.2.2-brightgreen" alt="v0.2.2 Release" /></a>
   <a href="https://github.com/SwiftyMedia/Trop"><img src="https://img.shields.io/badge/Upstream-SwiftyMedia%2FTrop-informational" alt="Upstream SwiftyMedia/Trop" /></a>
   <a href="https://github.com/seb1cek/Trop/releases/tag/nightly"><img src="https://img.shields.io/badge/SideStore-Nightly%20Feed-purple" alt="Nightly SideStore Feed" /></a>
 </p>
@@ -62,12 +62,13 @@
 
 ---
 
-## From Base `SwiftyMedia/Trop` to `seb1cek/Trop v0.2.0`
+## From Base `SwiftyMedia/Trop` to `seb1cek/Trop v0.2.2`
 
-This fork branches from upstream [SwiftyMedia/Trop](https://github.com/SwiftyMedia/Trop) (`f1ffad4`, *Feat/parity #43*) and tracks upstream fixes via an automated weekly sync workflow. As of **v0.2.0**, `seb1cek/Trop` adds **185+ commits** (including 49+ non-`[skip ci]` feature commits, **12 new Swift modules** totaling 2,840+ lines, and synced upstream fixes including `SwiftyTube 0.1.7`).
+This fork branches from upstream [SwiftyMedia/Trop](https://github.com/SwiftyMedia/Trop) (`f1ffad4`, *Feat/parity #43*) and tracks upstream fixes via an automated weekly sync workflow. As of **v0.2.2**, `seb1cek/Trop` builds on **v0.2.0** (185+ commits, 49+ non-`[skip ci]` feature commits, 12+ new Swift modules, and synced upstream fixes including `SwiftyTube 0.1.7`) with **Dynamic Island / Lock Screen Live Activities**, **Home & Lock Screen Widgets**, the **`5a12a96` Home speedup & pull-to-refresh port**, and the **Liquid Glass Surfaces** fix.
 
-| Area | Classic [SwiftyMedia/Trop](https://github.com/SwiftyMedia/Trop) | `seb1cek/Trop` v0.2.0 |
+| Area | Classic [SwiftyMedia/Trop](https://github.com/SwiftyMedia/Trop) | `seb1cek/Trop` v0.2.2 |
 | --- | --- | --- |
+| **Live Activities & Widgets** | None | **Dynamic Island & Lock Screen Live Activity** (artwork, live synced lyrics + translation, `MIX` badge, live progress timer, compact `< 160 pt` layout, background `AppIntents` controls, force-quit dismissal) and **Small / Medium / Large Home & Lock Screen Widgets** |
 | **Playback & DJ Automix** | Standard `libmpv` streaming & basic crossfade | **DJ Automix**: Smart Auto / Smart DJ, Club Bass Swap, 2-stage DJ Filter Wash, Echo Out, Tape Stop, Quick Cut, Silence Trim, Smart Outro, BPM Beat-Match, long-mix skip, volume-spike tail fix, live Automix badge & quick style switcher |
 | **Audio / Video Switching** | Separate manual video playback | **Smart Audio/Video toggle** capsule inside the player & player menu (`vid=no` + `video-remove` keeping exact position & queue), **`VideoWarmPolicy` saver mode** (auto-suspends video on Low Data Mode or Low Power + cellular), and live **audio quality / offline badge** |
 | **Equalizer & Audio Engine** | Global equalizer & basic normalization | **Per-Device Equalizer** (saved per audio route), **Headphone Auto-EQ**, soft limiter, `dynaudnorm` 75 ms fallback, **Driving Mode**, and configurable sleep timer fade-out |
@@ -78,6 +79,17 @@ This fork branches from upstream [SwiftyMedia/Trop](https://github.com/SwiftyMed
 | **Queue, Stats & Scrobbling** | Queue management & listening history | **Queue Guard** confirmation, **Smart Shuffle** (artist spread), automatic **session & timestamp restore** on launch, local-only **Monthly Stats & Year Wrapped Recap** (with Share Cards), and **ListenBrainz scrobbling & cross-device Recap sync** |
 | **Casting, Routing & Integrations** | Google Cast, AirPlay, Discord Rich Presence, SponsorBlock | **Google Cast hardware volume forwarding**, **Google Cast analytics logging disabled**, **AirPlay 2 route recovery**, **ShazamKit** song recognition, **Siri / App Intents** shortcuts, Home Screen Quick Actions, **`trop://` universal music links** (YouTube, Spotify, Apple Music, Shazam), instant **`song.link` sharing** & Discord button, **JSON Settings Backup/Restore**, and in-app **Update Checker** |
 | **Upstream Sync & Stability** | Periodic upstream releases | Synced upstream fixes (playlists, metadata, live streams, Match Artwork, **`SwiftyTube 0.1.7`**), strict Swift 6 concurrency fixes, **GitHub Actions `Release` & `Nightly`**, **`SwiftLint`**, weekly **`Upstream Sync Check`**, and **Codemagic M2** builds |
+
+---
+
+## v0.2.2 Highlights (What's New since `v0.2.0`)
+
+Includes commits `23d5652`, `14c6982`, and `1ae4878`:
+
+- **Dynamic Island & Lock Screen Live Activity (`TropWidgetsExtension`)** — Displays Now Playing artwork, live synced lyrics with optional translations, a high-contrast single-line **`MIX`** Automix badge, a live timer progress bar, and background playback/Automix controls powered by `AppIntents` (`AudioPlaybackIntent` + `LiveActivityIntent` with `Metadata.appintents`). Uses a compact `< 160 pt` layout to prevent clipping, resolves parent `.app` `ALTAppGroups` plus an inline artwork fallback (`<= 1,800` B JPEG) for SideStore compatibility, reloads lyrics immediately when toggled mid-song, clears stale artwork between tracks, and dismisses cleanly on force-quit (`applicationWillTerminate`).
+- **Home Screen & Lock Screen Widgets** — Adds **Small / Medium / Large Now Playing** widgets (with Up Next and Recently Played), a **Quick Actions** hub (Resume/Pause, ShazamKit Recognize, Liked Songs, Smart Shuffle), and **Circular / Rectangular Lock Screen** accessories.
+- **Faster Home & Pull-to-Refresh Fix** — Ports the Home startup and pull-to-refresh improvements from upstream [SwiftyMedia/Trop](https://github.com/SwiftyMedia/Trop) (`5a12a96`) while preserving `SwiftyTube 0.1.7` (`73f701f`), `trop_home_cache.json` disk caching, parallel local/network loading, and first-3 Quick Picks pre-warming.
+- **Liquid Glass Surfaces Toggle Fix** — Delivers a clear visual distinction between native iOS 26 Liquid Glass and calm Solid Matte cards across Home, Library, Search, Recap, Settings, and selection sheets, backed by a colorful gradient live preview inside **Settings → Appearance**.
 
 ---
 
@@ -105,7 +117,7 @@ This fork branches from upstream [SwiftyMedia/Trop](https://github.com/SwiftyMed
 
 All published IPAs are **unsigned**. SideStore, AltStore, and Feather automatically re-sign the app with your Apple ID.
 
-**Release Source (`v0.2.0` and stable releases):**
+**Release Source (`v0.2.2` and stable releases):**
 
 ```text
 https://raw.githubusercontent.com/seb1cek/Trop/main/altstore.json
@@ -116,6 +128,8 @@ https://raw.githubusercontent.com/seb1cek/Trop/main/altstore.json
 ```text
 https://github.com/seb1cek/Trop/releases/download/nightly/altstore.json
 ```
+
+> **SideStore Extensions Tip:** When installing or refreshing Trop in SideStore with a personal Apple ID, choose **Keep App Extensions (Use Main Profile)** so `TropWidgetsExtension` (Dynamic Island Live Activity and Home/Lock Screen Widgets) installs cleanly alongside the main app.
 
 > **Note:** AltStore PAL is **not** supported.
 
@@ -167,7 +181,10 @@ build/Trop.ipa
 | `Trop/Utilities/TropAppIntents.swift` | Siri & Shortcuts App Intents integration |
 | `Trop/Services/SmartOfflineCache.swift` | Wi-Fi-aware automatic offline caching with configurable GB storage limit |
 | `Trop/Audio/PerDeviceEqualizer.swift` | Per-route equalizer presets and Headphone Auto-EQ manager |
-| `Trop/Utilities/QuickActionsManager.swift` | iOS Home Screen Quick Actions |
+| `Trop/Utilities/QuickActionsManager.swift` | iOS Home Screen Quick Actions and force-quit Live Activity cleanup |
+| `Trop/Services/LiveActivityManager.swift` | ActivityKit Live Activity lifecycle, lyrics sync, and WidgetKit snapshot bridge |
+| `TropShared/` | Shared `ActivityAttributes`, App Group store, inline artwork encoder, and `AppIntents` |
+| `TropWidgetsExtension/` | Dynamic Island, Lock Screen Live Activity, and Home/Lock Screen WidgetKit extension |
 
 ### Core Directory Layout
 
@@ -214,7 +231,7 @@ Contributions, bug reports, and translations are welcome. Please read [CONTRIBUT
 
 ### Upstream & Inspiration
 
-- [SwiftyMedia/Trop](https://github.com/SwiftyMedia/Trop) — Original upstream iOS YouTube Music client
+- [SwiftyMedia/Trop](https://github.com/SwiftyMedia/Trop) — Original upstream iOS YouTube Music client by **`686udjie`** (including the `5a12a96` Home loading & pull-to-refresh improvements ported in `v0.2.2`)
 - [InnerTubeX](https://github.com/MetrolistGroup/innertubex) — eXtended InnerTube API library for Kotlin
 - [zemer-cipher](https://github.com/ZemerTeam/zemer-cipher) — YouTube cipher deobfuscation and PoToken generation
 - [Metrolist](https://github.com/MetrolistGroup/Metrolist) — YouTube Music client for Android
@@ -245,7 +262,7 @@ This repository is an independent, modified fork of **[SwiftyMedia/Trop](https:/
 
 ### No Affiliation & Third-Party Trademarks
 
-Trop and this fork are **not affiliated with, endorsed by, sponsored by, or associated with** Google, YouTube, YouTube Music, Apple, iOS, AirPlay, Siri, Shazam, Spotify, Discord, ListenBrainz, SponsorBlock, Odesli (`song.link`), LRCLIB, Musixmatch, Netease, Kugou, Genius, BetterLyrics, Paxsenix, or any other third-party service or lyrics provider. All product names, logos, service marks, and trademarks belong to their respective owners and are referenced solely to describe interoperability.
+Trop and this fork are **not affiliated with, endorsed by, sponsored by, or associated with** Google, YouTube, YouTube Music, Apple, iOS, AirPlay, Dynamic Island, Live Activities, WidgetKit, Siri, Shazam, ShazamKit, Spotify, Discord, ListenBrainz, SponsorBlock, Odesli (`song.link`), LRCLIB, Musixmatch, Netease, Kugou, Genius, BetterLyrics, Paxsenix, or any other third-party service or lyrics provider. All product names, logos, service marks, and trademarks belong to their respective owners and are referenced solely to describe interoperability.
 
 ### No Hosted Media, DMCA & Terms of Service
 
@@ -256,7 +273,7 @@ Trop and this fork are **not affiliated with, endorsed by, sponsored by, or asso
 
 ### Privacy Summary
 
-- **Local-first by default:** Listening history, Monthly Stats / Year Wrapped Recap, Smart Playlists, offline downloads, lyrics translation cache, and JSON settings backups remain stored **locally on your device**.
+- **Local-first by default:** Listening history, Monthly Stats / Year Wrapped Recap, Smart Playlists, offline downloads, lyrics translation cache, Live Activity / Widget snapshots and artwork thumbnails (stored inside the local App Group container and ActivityKit with zero telemetry), and JSON settings backups remain stored **locally on your device**.
 - **Google Cast analytics disabled:** Built-in Google Cast SDK analytics/telemetry logging is explicitly disabled in this fork.
 - **No tracking or ads:** This app contains no advertising SDKs, behavioral analytics, or developer-operated tracking servers.
 - **Optional & user-triggered network requests:** External services are contacted only when required for playback or when you enable or trigger the corresponding feature:
